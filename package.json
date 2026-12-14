@@ -78,5 +78,11 @@
 		"y-protocols": "^1.0.6",
 		"y-websocket": "^2.1.0",
 		"yjs": "^13.6.21"
+	},
+	"allowScripts": {
+		"@sveltejs/kit@2.14.0": true,
+		"esbuild@0.24.2": true,
+		"esbuild@0.21.5": true,
+		"protobufjs@7.4.0": true
 	}
 }
