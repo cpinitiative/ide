@@ -1,16 +1,19 @@
 <script lang="ts" module>
-	import { initializeApp } from 'firebase/app';
+	import { initializeApp, type FirebaseError } from 'firebase/app';
 	import { getAnalytics } from 'firebase/analytics';
 	import { connectDatabaseEmulator, getDatabase } from 'firebase/database';
 	import {
 		connectAuthEmulator,
 		getAuth,
+		GithubAuthProvider,
 		GoogleAuthProvider,
 		linkWithPopup,
 		signInAnonymously,
 		signInWithCredential,
 		signInWithPopup,
 		updateProfile,
+		type AuthCredential,
+		type AuthProvider,
 		type User
 	} from 'firebase/auth';
 	import animals from './animals';
@@ -52,26 +55,45 @@
 	});
 
 	/**
-	 * Opens a popup to sign in with Google.
+	 * Opens a popup to sign in with an OAuth provider, linking the anonymous user
+	 * or switching accounts after user confirmation if already in use.
 	 */
-	export const signInWithGoogle = (confirmDataOverride: () => Promise<boolean>) => {
+	const signInWithProvider = (
+		provider: AuthProvider,
+		credentialFromError: (error: FirebaseError) => AuthCredential | null,
+		confirmDataOverride: () => Promise<boolean>
+	) => {
 		if (!authState.firebaseUser) {
 			throw new Error(
-				'Firebase user is null. Make sure authState.isLoading() is false before calling signInWithGoogle().'
+				'Firebase user is null. Make sure authState.isLoading() is false before calling signIn().'
 			);
 		}
 
-		const provider = new GoogleAuthProvider();
+		const handleSignInError = (error: FirebaseError) => {
+			if (
+				error.code === 'auth/popup-closed-by-user' ||
+				error.code === 'auth/cancelled-popup-request'
+			) {
+				return;
+			}
+			if (error.code === 'auth/account-exists-with-different-credential') {
+				alert(
+					'An account already exists with the same email address using a different sign-in provider. Please sign in using that provider instead.'
+				);
+				return;
+			}
+			throw error;
+		};
 
 		if (PUBLIC_USE_FIREBASE_EMULATORS === 'true') {
 			// Note: for some reason firebase emulator does not work with `linkWithPopup`
 			// so we're just going to always sign up with popup instead.
-			signInWithPopup(auth, provider);
+			signInWithPopup(auth, provider).catch(handleSignInError);
 		} else {
 			linkWithPopup(authState.firebaseUser, provider)
 				.then((result) => {
 					// linked successfully
-					const newName = result.user.providerData[0].displayName;
+					const newName = result.user.providerData[0]?.displayName;
 					if (newName) updateProfile(result.user, { displayName: newName }); // update displayName in case it changed
 				})
 				.catch((error) => {
@@ -79,18 +101,40 @@
 						// User already has an account. Sign in to that account and override our data.
 						confirmDataOverride().then((override) => {
 							if (override) {
-								const credential = GoogleAuthProvider.credentialFromError(error);
+								const credential = credentialFromError(error);
 								if (!credential) {
 									throw new Error('No credential found in error');
 								}
-								signInWithCredential(auth, credential);
+								signInWithCredential(auth, credential).catch(handleSignInError);
 							}
 						});
 					} else {
-						throw error;
+						handleSignInError(error);
 					}
 				});
 		}
+	};
+
+	/**
+	 * Opens a popup to sign in with Google.
+	 */
+	export const signInWithGoogle = (confirmDataOverride: () => Promise<boolean>) => {
+		signInWithProvider(
+			new GoogleAuthProvider(),
+			GoogleAuthProvider.credentialFromError,
+			confirmDataOverride
+		);
+	};
+
+	/**
+	 * Opens a popup to sign in with GitHub.
+	 */
+	export const signInWithGithub = (confirmDataOverride: () => Promise<boolean>) => {
+		signInWithProvider(
+			new GithubAuthProvider(),
+			GithubAuthProvider.credentialFromError,
+			confirmDataOverride
+		);
 	};
 
 	/**
@@ -189,10 +233,7 @@
 						) {
 							userData.defaultLanguage = data.defaultLanguage;
 						}
-						if (
-							data.showHiddenFiles === 'yes' ||
-							data.showHiddenFiles === 'no'
-						) {
+						if (data.showHiddenFiles === 'yes' || data.showHiddenFiles === 'no') {
 							userData.showHiddenFiles = data.showHiddenFiles;
 						}
 					}
