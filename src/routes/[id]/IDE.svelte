@@ -132,6 +132,13 @@
 			alert('Error updating user data: ' + error);
 		});
 		if (!isReadOnly) {
+			// Show the judge as soon as a problem is picked, and leave it if the problem is removed.
+			// (This has to be read before the update below, which changes fileData right away.)
+			if (newFileSettings.problem && newFileSettings.problem.id !== fileData.settings.problem?.id) {
+				inputPaneTab = 'judge';
+			} else if (!newFileSettings.problem && inputPaneTab === 'judge') {
+				inputPaneTab = 'input';
+			}
 			update(ref(database, `files/${fileId}/settings`), newFileSettings).catch((error) => {
 				alert('Error updating file settings: ' + error);
 			});
