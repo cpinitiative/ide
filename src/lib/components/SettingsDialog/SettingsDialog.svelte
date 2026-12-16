@@ -78,6 +78,12 @@
 	};
 
 	export const open = () => {
+		// These were only initialized when the page loaded, so they'd show the language and file
+		// name from back then, even if the file's settings were changed since then (for example
+		// from another tab) or if the dialog was closed with Cancel.
+		selectedLanguage = fileSettings.language;
+		ioMethod = fileSettings.fileIOName ? 'fileio' : 'stdio';
+		fileName = fileSettings.fileIOName || fileSettings.workspaceName || '';
 		meltUiOpen.set(true);
 		activeTab = 'workspace';
 	};
