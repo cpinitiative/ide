@@ -60,17 +60,21 @@ export async function waitForNewFileForm(page: Page) {
 	await expect(page.locator('input[name="firebaseUserID"]')).not.toHaveValue('');
 }
 
-/** Waits until the editors have loaded and connected to the YJS server. */
+/**
+ * Waits until the editors have loaded and connected to the YJS server, and the code has been
+ * received. The editor accepts input before that, but edits made in the meantime are lost.
+ */
 export async function waitForIDE(page: Page) {
 	await expect(page.getByRole('button', { name: 'Run Code' })).toBeVisible();
-	await expect(page.locator('.monaco-editor').first()).toBeVisible();
+	await expect(mainEditor(page)).toBeVisible();
 	await expect(page.getByText('Connecting...')).toHaveCount(0);
 	await expect(page.getByText('Saved').first()).toBeVisible();
+	await expect(mainEditor(page).locator('.view-line').first()).toHaveText(/\S/);
 }
 
-/** The code editor, which is the first Monaco editor on the page. */
+/** The code editor. Monaco names its model after the file, e.g. file:///workspace/main.cpp. */
 export function mainEditor(page: Page): Locator {
-	return page.locator('.monaco-editor').first();
+	return page.locator('.monaco-editor[data-uri^="file:///workspace/main."]');
 }
 
 /** Opens the settings dialog from the File menu. */
@@ -78,4 +82,19 @@ export async function openSettings(page: Page) {
 	await page.getByRole('button', { name: 'File' }).click();
 	await page.getByRole('menuitem', { name: 'Settings' }).click();
 	await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+}
+
+/** Changes the language of the open file through the settings dialog. */
+export async function switchLanguage(page: Page, language: LanguageLabel) {
+	await openSettings(page);
+	await page.getByRole('radio', { name: language }).click();
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByRole('heading', { name: 'Settings' })).toBeHidden();
+}
+
+/** Replaces the contents of the code editor with `text`. */
+export async function setCode(page: Page, text: string) {
+	await mainEditor(page).locator('.view-lines').click();
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.keyboard.type(text);
 }
