@@ -1,4 +1,26 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
+
+/**
+ * Like Playwright's `test`, but replaces the language server (LSP) that the editor connects to
+ * with a stub. The editor opens a websocket to a hosted language server, which would make the
+ * tests depend on (and send code to) a service we don't control.
+ */
+export const test = base.extend({
+	context: async ({ context }, use) => {
+		await context.routeWebSocket(/lsp-server.*\.modal\.run/, (ws) => {
+			ws.onMessage((message) => {
+				const request = JSON.parse(message.toString());
+				// Requests have an id and need a response (for example, shutdown when switching
+				// languages). Notifications don't.
+				if (request.id !== undefined && request.method) {
+					const result = request.method === 'initialize' ? { capabilities: {} } : null;
+					ws.send(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }));
+				}
+			});
+		});
+		await use(context);
+	}
+});
 
 export type LanguageLabel = 'C++' | 'Java' | 'Python 3.12.3';
 export type PermissionLabel = 'Public Read & Write' | 'Public View Only' | 'Private';
