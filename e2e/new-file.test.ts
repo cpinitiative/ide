@@ -103,6 +103,24 @@ test.describe('create new file page', () => {
 		await expect(page.getByRole('radio', { name: 'Java' })).toBeChecked();
 	});
 
+	test("can't create a file before signing in has finished", async ({ page }) => {
+		// Signing in happens in the background when the page loads. Until it's done the form doesn't
+		// know who the owner of the file is.
+		let finishSigningIn!: () => void;
+		const signingIn = new Promise<void>((resolve) => (finishSigningIn = resolve));
+		await page.route('**/accounts:signUp*', async (route) => {
+			await signingIn;
+			await route.continue();
+		});
+		await page.goto('/new');
+		await expect(page.getByRole('button', { name: 'Signing in...' })).toBeDisabled();
+
+		finishSigningIn();
+		await expect(page.getByRole('button', { name: 'Create File' })).toBeEnabled();
+		await page.getByRole('button', { name: 'Create File' }).click();
+		await page.waitForURL(FILE_URL);
+	});
+
 	test('cancel goes back to the dashboard', async ({ page }) => {
 		await page.goto('/new');
 		await waitForNewFileForm(page);
