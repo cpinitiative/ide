@@ -7,9 +7,16 @@
 	import User from 'lucide-svelte/icons/user';
 	import Server from 'lucide-svelte/icons/server';
 	import X from 'lucide-svelte/icons/x';
-	import { LANGUAGES, type FileSettings, type Language, type UserData } from '$lib/types';
+	import {
+		LANGUAGES,
+		type FileSettings,
+		type Language,
+		type ProblemData,
+		type UserData
+	} from '$lib/types';
 	import type { User as FirebaseUser } from 'firebase/auth';
 	import TextField from './TextField.svelte';
+	import USACOProblemSelector from './USACOProblemSelector.svelte';
 
 	const {
 		elements: { overlay, content, title, close, portalled },
@@ -39,6 +46,7 @@
 	let activeTab: 'workspace' | 'user' | 'judge' = $state('workspace');
 	let selectedLanguage: Language = $state(fileSettings.language);
 	let ioMethod: 'stdio' | 'fileio' = $state(fileSettings.fileIOName ? 'fileio' : 'stdio');
+	let selectedProblem: ProblemData | null = $state(fileSettings.problem);
 	let fileName: string = $state(fileSettings.fileIOName || fileSettings.workspaceName || '');
 
 	// Use semantic CSS variables for consistent theming
@@ -68,7 +76,8 @@
 			workspaceName: formData.get('workspaceName') as string,
 			language: formData.get('language') as Language,
 			defaultPermission: formData.get('defaultPermission') as 'READ_WRITE' | 'READ' | 'PRIVATE',
-			fileIOName: ioMethod === 'fileio' ? fileName : null
+			fileIOName: ioMethod === 'fileio' ? fileName : null,
+			problem: selectedProblem
 		};
 		newFileSettings.compilerOptions[newFileSettings.language] = formData.get(
 			'compiler_options'
@@ -80,6 +89,7 @@
 	export const open = () => {
 		meltUiOpen.set(true);
 		activeTab = 'workspace';
+		selectedProblem = fileSettings.problem;
 	};
 </script>
 
@@ -208,6 +218,13 @@
 							name="theme"
 							defaultValue={userData.theme}
 							options={{ light: 'Light', dark: 'Dark', 'huacat-pink': 'Huacat Pink' }}
+						/>
+					</div>
+
+					<div class:hidden={activeTab !== 'judge'}>
+						<USACOProblemSelector
+							bind:problem={selectedProblem}
+							readonly={!(userPermission === 'OWNER' || userPermission === 'READ_WRITE')}
 						/>
 					</div>
 
