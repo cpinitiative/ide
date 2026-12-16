@@ -134,6 +134,13 @@
 			alert('Error updating user data: ' + error);
 		});
 		if (!isReadOnly) {
+			// Show the judge as soon as a problem is picked, and leave it if the problem is removed.
+			// (This has to be read before the update below, which changes fileData right away.)
+			if (newFileSettings.problem && newFileSettings.problem.id !== fileData.settings.problem?.id) {
+				inputPaneTab = 'judge';
+			} else if (!newFileSettings.problem && inputPaneTab === 'judge') {
+				inputPaneTab = 'input';
+			}
 			// The database rejects the whole update if it includes a setting that this user isn't
 			// allowed to write, even if the value is unchanged. creationTime can only be written when
 			// the file is created, and defaultPermission can only be written by the owner.
