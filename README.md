@@ -23,16 +23,20 @@ Note: If you get a firebase emulators timeout error on Mac, see [firebase/fireba
 
 ### Playwright Tests
 
-TODO: Update this outdated section
+The e2e tests never touch production. They run against the Firebase emulators (Auth and Realtime Database) and a local copy of the YJS server, which is where the editor contents are stored.
+
+You need the [firebase CLI](https://firebase.google.com/docs/cli#install_the_firebase_cli) and Java (for the emulators), and [ide-yjs](https://github.com/cpinitiative/ide-yjs) checked out next to this repository:
 
 ```
-npm run dev  # Start the dev server in a separate terminal
-npm run test
+git clone https://github.com/cpinitiative/ide-yjs.git ../ide-yjs
+(cd ../ide-yjs && npm install)
+npx playwright install chromium
+npm test
 ```
 
-We use Playwright for our e2e tests. The VSCode extension for Playwright can be useful for debugging tests.
+`npm test` starts the emulators, starts the YJS server on port 1234, builds the IDE with the emulators enabled, serves it on port 4173 and then runs the tests in `e2e/`. Set `YJS_DIR` or `YJS_PORT` if your YJS server is somewhere else.
 
-Note: If you are using the production YJS servers, the Copy Files test will fail because the `YJS_SECURITY_KEY` environment variable needs to be set. For local development, feel free to ignore the Copy Files CI test. Alternatively, you can run a local YJS server (see the `ide-yjs` repository) and use that instead.
+The emulators can't be started twice, so stop `npm run dev` before running `npm test`. Alternatively, keep `npm run dev` running and run `npx playwright test` directly.
 
 ### Configuring Firebase
 
