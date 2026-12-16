@@ -132,7 +132,15 @@
 			alert('Error updating user data: ' + error);
 		});
 		if (!isReadOnly) {
-			update(ref(database, `files/${fileId}/settings`), newFileSettings).catch((error) => {
+			// The database rejects the whole update if it includes a setting that this user isn't
+			// allowed to write, even if the value is unchanged. creationTime can only be written when
+			// the file is created, and defaultPermission can only be written by the owner.
+			const fileSettingsUpdate: Partial<FileSettings> = { ...newFileSettings };
+			delete fileSettingsUpdate.creationTime;
+			if (fileSettingsUpdate.defaultPermission === fileData.settings.defaultPermission) {
+				delete fileSettingsUpdate.defaultPermission;
+			}
+			update(ref(database, `files/${fileId}/settings`), fileSettingsUpdate).catch((error) => {
 				alert('Error updating file settings: ' + error);
 			});
 		}
