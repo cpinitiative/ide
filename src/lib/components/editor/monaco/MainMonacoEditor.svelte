@@ -238,7 +238,7 @@ attached to the promise, so when the promise is cancelled, it logs an error.
 		});
 	});
 
-	// Ctrl+Enter / Cmd+Enter shortcut to run code
+	// Ctrl+Alt+Enter / Cmd+Alt+Enter shortcut to run code (plain Ctrl+Enter inserts a line below)
 	$effect(() => {
 		if (!editor) return;
 		const disposable = editor.addAction({
