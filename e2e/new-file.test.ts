@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import {
+	createFile,
 	FILE_URL,
 	getFileKey,
 	readDatabase,
@@ -65,6 +66,16 @@ test.describe('create new file page', () => {
 		});
 		expect(Object.values(file?.users ?? {})).toHaveLength(1);
 		expect(Object.values(file?.users ?? {})[0].permission).toBe('OWNER');
+	});
+
+	test('remembers the language and permissions of the last file', async ({ page }) => {
+		await createFile(page, { language: 'Java', permission: 'Private' });
+		await waitForIDE(page);
+
+		await page.goto('/new');
+		await waitForNewFileForm(page);
+		await expect(page.getByRole('radio', { name: 'Private' })).toBeChecked();
+		await expect(page.getByRole('radio', { name: 'Java' })).toBeChecked();
 	});
 
 	test('cancel goes back to the dashboard', async ({ page }) => {

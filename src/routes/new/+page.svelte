@@ -69,7 +69,7 @@
 				const userDataRef = ref(database, `users/${authState.firebaseUser!.uid}/data`);
 				await update(userDataRef, {
 					defaultPermission,
-					language: lang
+					defaultLanguage: lang
 				});
 				await submitRequest();
 				creating = false;
