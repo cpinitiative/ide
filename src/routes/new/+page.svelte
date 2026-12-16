@@ -11,7 +11,6 @@
 	let { form } = $props();
 
 	let lang: Language = $state('cpp');
-	let compilerOptions: string = $state('');
 	let defaultPermission: 'READ_WRITE' | 'READ' | 'PRIVATE' = $state('READ_WRITE');
 	let creating = $state(false);
 
@@ -21,9 +20,8 @@
 		py: ''
 	};
 
-	$effect(() => {
-		compilerOptions = DEFAULT_COMPILER_OPTIONS[lang];
-	});
+	// Every language keeps its own options, so that switching language and back doesn't lose them.
+	let compilerOptions: Record<Language, string> = $state({ ...DEFAULT_COMPILER_OPTIONS });
 
 	let userID = $state('');
 	let username = $state('');
@@ -84,6 +82,9 @@
 
 		<input name="firebaseUserID" type="hidden" value={userID} />
 		<input name="username" type="hidden" value={username} />
+		{#each Object.entries(compilerOptions) as [language, options] (language)}
+			<input name="compilerOptions_{language}" type="hidden" value={options} />
+		{/each}
 
 		<div class="space-y-4 sm:space-y-6">
 			<div>
@@ -147,11 +148,10 @@
 				<div class="mt-2">
 					<input
 						type="text"
-						name="compilerOptions"
 						id="compilerOptions"
 						class="block w-full rounded-md border-0 bg-[var(--color-bg-primary)] py-1.5 font-mono text-[var(--color-text-primary)] ring-1 shadow-sm ring-[var(--color-bg-border-primary)] ring-inset placeholder:text-[var(--color-text-secondary)] focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-inset sm:text-sm sm:leading-6"
-						value={compilerOptions}
-						oninput={(e) => (compilerOptions = (e.target as HTMLInputElement).value)}
+						value={compilerOptions[lang]}
+						oninput={(e) => (compilerOptions[lang] = (e.target as HTMLInputElement).value)}
 					/>
 				</div>
 			</div>
