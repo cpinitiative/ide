@@ -16,10 +16,18 @@ export const actions = {
 		const userID = data.get('firebaseUserID') as string;
 		const defaultPermission = data.get('defaultPermission') as string;
 		const language = data.get('language') as string;
-		const compilerOptions = data.get('compilerOptions') as string;
+		const compilerOptions = {
+			...DEFAULT_COMPILER_OPTIONS,
+			...Object.fromEntries(
+				Object.keys(DEFAULT_COMPILER_OPTIONS).flatMap((lang) => {
+					const options = data.get(`compilerOptions_${lang}`);
+					return typeof options === 'string' ? [[lang, options]] : [];
+				})
+			)
+		};
 		const filename = data.get('filename') as string;
 
-		if (!username || !userID || !defaultPermission || !language || compilerOptions === null) {
+		if (!username || !userID || !defaultPermission || !language) {
 			return fail(400, {
 				error: 'Bad data'
 			});
@@ -40,10 +48,7 @@ export const actions = {
 					creationTime: ServerValue.TIMESTAMP,
 					language: language,
 					problem: null,
-					compilerOptions: {
-						...DEFAULT_COMPILER_OPTIONS,
-						[language]: compilerOptions
-					}
+					compilerOptions
 				}
 			});
 		const fileID: string = resp.key!;
