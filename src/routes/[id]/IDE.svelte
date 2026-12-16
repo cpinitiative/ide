@@ -231,7 +231,7 @@
 						? "You can't run code in a view-only document."
 						: inputPaneTab === 'judge'
 							? 'Switch to the input tab to run code.'
-							: 'Ctrl+Enter'}
+							: 'Ctrl+Alt+Enter (Cmd+Alt+Enter on Mac)'}
 				/>
 			{/snippet}
 		</IDENavbar>
