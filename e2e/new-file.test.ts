@@ -1,5 +1,12 @@
-import { expect, test } from '@playwright/test';
-import { FILE_URL, getFileKey, readDatabase, waitForIDE, waitForNewFileForm } from './helpers';
+import { expect } from '@playwright/test';
+import {
+	FILE_URL,
+	getFileKey,
+	readDatabase,
+	waitForIDE,
+	waitForNewFileForm,
+	test
+} from './helpers';
 
 const DEFAULT_CPP_OPTIONS =
 	'-std=c++23 -O2 -Wall -Wextra -Wshadow -Wconversion -Wfloat-equal -Wduplicated-cond -Wlogical-op';
