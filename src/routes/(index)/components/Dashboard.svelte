@@ -92,7 +92,7 @@
 		</a>
 	</div>
 
-	{#if firebaseUser.isAnonymous}
+	{#if authState.isAnonymous}
 		<div
 			class="mt-6 flex flex-wrap items-center gap-x-1 gap-y-1 text-[var(--color-text-secondary)]"
 		>
@@ -112,8 +112,26 @@
 			</button>
 		</div>
 	{:else}
-		<div class="mt-6 text-[var(--color-text-secondary)]">
-			Signed in as {firebaseUser.displayName}.
+		<div
+			class="mt-6 flex flex-wrap items-center gap-x-1 gap-y-1 text-[var(--color-text-secondary)]"
+		>
+			<span>Signed in as {authState.displayName}.</span>
+			{#if !authState.providerIds.includes('google.com')}
+				<button
+					class="cursor-pointer p-1 leading-none text-[var(--color-text-primary)] underline transition hover:bg-[var(--color-bg-hover-primary)] focus:outline-none"
+					onclick={onSignInWithGoogle}
+				>
+					Link Google
+				</button>
+			{/if}
+			{#if !authState.providerIds.includes('github.com')}
+				<button
+					class="cursor-pointer p-1 leading-none text-[var(--color-text-primary)] underline transition hover:bg-[var(--color-bg-hover-primary)] focus:outline-none"
+					onclick={onSignInWithGithub}
+				>
+					Link GitHub
+				</button>
+			{/if}
 			<button
 				class="cursor-pointer p-1 leading-none text-[var(--color-text-primary)] underline transition hover:bg-[var(--color-bg-hover-primary)] focus:outline-none"
 				onclick={signOut}

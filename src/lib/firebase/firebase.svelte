@@ -50,9 +50,22 @@
 
 	export let authState: {
 		firebaseUser: User | null;
+		isAnonymous: boolean;
+		displayName: string | null;
+		providerIds: string[];
 	} = $state({
-		firebaseUser: null
+		firebaseUser: null,
+		isAnonymous: true,
+		displayName: null,
+		providerIds: []
 	});
+
+	const syncAuthState = (user: User | null) => {
+		authState.firebaseUser = user;
+		authState.isAnonymous = user ? user.isAnonymous : true;
+		authState.displayName = user?.displayName ?? null;
+		authState.providerIds = user ? user.providerData.map((p) => p.providerId) : [];
+	};
 
 	/**
 	 * Opens a popup to sign in with an OAuth provider, linking the anonymous user
@@ -76,13 +89,16 @@
 			) {
 				return;
 			}
-			if (error.code === 'auth/account-exists-with-different-credential') {
+			if (
+				error.code === 'auth/account-exists-with-different-credential' ||
+				error.code === 'auth/email-already-in-use'
+			) {
 				alert(
-					'An account already exists with the same email address using a different sign-in provider. Please sign in using that provider instead.'
+					'An account already exists with this email address using a different sign-in provider (such as Google or GitHub). Please sign in with that provider first, then link this sign-in method from your dashboard.'
 				);
 				return;
 			}
-			throw error;
+			alert('Error signing in: ' + error.code + ' ' + error.message);
 		};
 
 		if (PUBLIC_USE_FIREBASE_EMULATORS === 'true') {
@@ -90,11 +106,17 @@
 			// so we're just going to always sign up with popup instead.
 			signInWithPopup(auth, provider).catch(handleSignInError);
 		} else {
+			const wasAnonymous = authState.firebaseUser.isAnonymous;
 			linkWithPopup(authState.firebaseUser, provider)
-				.then((result) => {
+				.then(async (result) => {
 					// linked successfully
-					const newName = result.user.providerData[0]?.displayName;
-					if (newName) updateProfile(result.user, { displayName: newName }); // update displayName in case it changed
+					if (wasAnonymous) {
+						const newName = result.user.providerData[0]?.displayName;
+						if (newName) {
+							await updateProfile(result.user, { displayName: newName }); // update displayName in case it changed
+						}
+					}
+					syncAuthState(result.user);
 				})
 				.catch((error) => {
 					if (error.code === 'auth/credential-already-in-use') {
@@ -168,12 +190,17 @@
 	setContext(USER_DATA_KEY, userData);
 	onMount(() => {
 		let unsubscribeUserData: () => void = () => {};
+		const unsubscribeIdToken = auth.onIdTokenChanged((user) => {
+			if (user && authState.firebaseUser?.uid === user.uid) {
+				syncAuthState(user);
+			}
+		});
 		const unsubscribeAuth = auth.onAuthStateChanged((user) => {
 			// clean up existing any listener
 			unsubscribeUserData();
 			unsubscribeUserData = () => {};
 			if (!user) {
-				authState.firebaseUser = null;
+				syncAuthState(null);
 				// a deep copy here is necessary so reference isn't changed
 				// @ts-expect-error both userData and defaultData are the same type, so this is fine
 				for (const key in defaultData) userData[key] = defaultData[key];
@@ -194,10 +221,10 @@
 							alert('Error updating profile: ' + errorCode + ' ' + errorMessage);
 						})
 						.then(() => {
-							authState.firebaseUser = user;
+							syncAuthState(user);
 						});
 				} else {
-					authState.firebaseUser = user;
+					syncAuthState(user);
 				}
 
 				// Set up user data listener when authenticated
@@ -243,6 +270,7 @@
 
 		return () => {
 			unsubscribeUserData();
+			unsubscribeIdToken();
 			unsubscribeAuth();
 		};
 	});
