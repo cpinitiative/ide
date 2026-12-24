@@ -28,7 +28,9 @@ await page.evaluate(async () => {
 		'hover',
 		'definition',
 		'semanticTokens/full',
-		'documentSymbol'
+		'documentSymbol',
+		'formatting',
+		'rename'
 	];
 
 	/** Returns how many requests were answered and how many of them with an error. */
@@ -46,11 +48,14 @@ await page.evaluate(async () => {
 			counts.edits++;
 			text = text.slice(0, from) + inserted + text.slice(to);
 			const position = harness.positionAt(text, from + inserted.length);
-			const requests = methods.map((method) => client.at(method, position));
-			if (random(4) === 0) client.notify('$/cancelRequest', { id: requests[random(6)].id });
+			const requests = methods.map((method) => client.at(method, position, { newName: 'x' }));
+			if (random(4) === 0)
+				client.notify('$/cancelRequest', { id: requests[random(methods.length)].id });
 			for (const { error } of await Promise.all(requests)) {
 				counts.answers++;
-				if (error) counts.errors[error.message] = (counts.errors[error.message] ?? 0) + 1;
+				// Not that the name can't be changed.
+				if (error && error.code !== -32803)
+					counts.errors[error.message] = (counts.errors[error.message] ?? 0) + 1;
 			}
 			if (events.some(({ type }) => type === 'fatal')) throw new Error(JSON.stringify(events));
 		}

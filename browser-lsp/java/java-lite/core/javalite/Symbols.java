@@ -1,20 +1,29 @@
 package javalite;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.eclipse.jdt.core.compiler.CharOperation;
 import org.eclipse.jdt.internal.compiler.ASTVisitor;
 import org.eclipse.jdt.internal.compiler.ast.AllocationExpression;
 import org.eclipse.jdt.internal.compiler.ast.Argument;
 import org.eclipse.jdt.internal.compiler.ast.ArrayQualifiedTypeReference;
 import org.eclipse.jdt.internal.compiler.ast.ArrayTypeReference;
+import org.eclipse.jdt.internal.compiler.ast.BranchStatement;
+import org.eclipse.jdt.internal.compiler.ast.BreakStatement;
 import org.eclipse.jdt.internal.compiler.ast.CompilationUnitDeclaration;
 import org.eclipse.jdt.internal.compiler.ast.ConstructorDeclaration;
+import org.eclipse.jdt.internal.compiler.ast.ContinueStatement;
 import org.eclipse.jdt.internal.compiler.ast.FieldDeclaration;
 import org.eclipse.jdt.internal.compiler.ast.FieldReference;
 import org.eclipse.jdt.internal.compiler.ast.Javadoc;
+import org.eclipse.jdt.internal.compiler.ast.LabeledStatement;
 import org.eclipse.jdt.internal.compiler.ast.LocalDeclaration;
 import org.eclipse.jdt.internal.compiler.ast.MessageSend;
 import org.eclipse.jdt.internal.compiler.ast.MethodDeclaration;
@@ -37,6 +46,8 @@ import org.eclipse.jdt.internal.compiler.lookup.FieldBinding;
 import org.eclipse.jdt.internal.compiler.lookup.LocalVariableBinding;
 import org.eclipse.jdt.internal.compiler.lookup.MethodBinding;
 import org.eclipse.jdt.internal.compiler.lookup.MethodScope;
+import org.eclipse.jdt.internal.compiler.lookup.ProblemFieldBinding;
+import org.eclipse.jdt.internal.compiler.lookup.ProblemMethodBinding;
 import org.eclipse.jdt.internal.compiler.lookup.ReferenceBinding;
 import org.eclipse.jdt.internal.compiler.lookup.SyntheticMethodBinding;
 import org.eclipse.jdt.internal.compiler.lookup.TypeBinding;
@@ -47,6 +58,8 @@ final class Symbols extends ASTVisitor {
 	static final List<String> KINDS = List.of("class", "interface", "enum", "typeParameter", "parameter", "variable", "property", "enumMember", "method");
 	/** Indexes are the bits of {@link Use#modifiers}. */
 	static final List<String> MODIFIERS = List.of("declaration", "static", "readonly", "deprecated");
+	/** The kind of a statement's label, which has no semantic token. */
+	static final int LABEL = KINDS.size();
 
 	/** @param symbol equal for all names that refer to the same declaration */
 	record Use(int start, int end, int symbol, int kind, int modifiers) {
@@ -55,51 +68,87 @@ final class Symbols extends ASTVisitor {
 		}
 	}
 
-	private final Map<Binding, Integer> ids = new IdentityHashMap<>();
-	private final List<Use> uses = new ArrayList<>();
+	/** Bindings, and statements with a label. */
+	private final Map<Object, Integer> ids = new IdentityHashMap<>();
+	private final List<ReferenceBinding> types = new ArrayList<>();
+	private final Deque<LabeledStatement> labels = new ArrayDeque<>();
+	private final char[] source;
 	private final int target;
+	private List<Use> uses = new ArrayList<>();
 	private Binding found;
 
-	private Symbols(int target) {
+	private Symbols(CompilationUnitDeclaration unit, int target) {
+		this.source = unit.compilationResult.compilationUnit.getContents();
 		this.target = target;
 	}
 
-	/** All names in the order of the text. */
-	static List<Use> all(CompilationUnitDeclaration unit) {
-		Symbols symbols = new Symbols(-1);
+	static Symbols of(CompilationUnitDeclaration unit) {
+		Symbols symbols = new Symbols(unit, -1);
 		unit.traverse(symbols, unit.scope);
 		symbols.uses.sort(Comparator.comparingInt(Use::start));
 		List<Use> result = new ArrayList<>();
 		for (Use use : symbols.uses)
 			// The compiler adds nodes of its own, on top of those that caused them.
 			if (result.isEmpty() || result.get(result.size() - 1).end <= use.start) result.add(use);
-		return result;
+		symbols.uses = result;
+		return symbols;
+	}
+
+	/** All names in the order of the text. */
+	List<Use> uses() {
+		return this.uses;
+	}
+
+	/** What the ids in {@link Use#symbol} stand for. */
+	Map<Object, Integer> ids() {
+		return this.ids;
+	}
+
+	/** All types that are declared in the file, including anonymous ones. */
+	List<ReferenceBinding> types() {
+		return this.types;
+	}
+
+	/** The type, its superclasses and all their interfaces. */
+	static Collection<ReferenceBinding> supertypes(ReferenceBinding type) {
+		Map<ReferenceBinding, ReferenceBinding> seen = new LinkedHashMap<>();
+		Deque<ReferenceBinding> queue = new ArrayDeque<>(List.of(type));
+		while (!queue.isEmpty()) {
+			ReferenceBinding next = queue.remove();
+			if (seen.putIfAbsent(next, next) != null) continue;
+			if (next.superclass() != null) queue.add(next.superclass());
+			if (next.superInterfaces() != null) queue.addAll(List.of(next.superInterfaces()));
+		}
+		return seen.keySet();
+	}
+
+	/** The use that contains or touches the offset, or null. */
+	static Use at(List<Use> uses, int offset) {
+		for (Use use : uses) if (use.start <= offset && offset <= use.end) return use;
+		return null;
 	}
 
 	/** What the name at the offset refers to, or null. */
 	static Binding at(CompilationUnitDeclaration unit, int offset) {
-		Symbols symbols = new Symbols(offset);
+		Symbols symbols = new Symbols(unit, offset);
 		unit.traverse(symbols, unit.scope);
 		return symbols.found;
 	}
 
 	/** @param last inclusive, as everywhere in the compiler */
 	private void add(int start, int last, Binding binding, boolean declaration) {
+		// Such as a field that a static method cannot use.
+		if (binding instanceof ProblemFieldBinding problem) binding = problem.closestMatch;
+		if (binding instanceof ProblemMethodBinding problem) binding = problem.closestMatch;
 		if (binding == null || !binding.isValidBinding() || start < 0 || last < start) return;
 		if (this.target >= start && this.target <= last + 1 && this.found == null) this.found = binding;
 		Binding symbol = binding;
 		int kind;
 		int modifiers = declaration ? 1 : 0;
 		if (binding instanceof MethodBinding method) {
-			MethodBinding original = method.original();
-			symbol = original;
+			symbol = symbol(method);
 			kind = 8;
 			if (method.isStatic()) modifiers |= 2;
-			// The accessor of a record component is the same thing as the component.
-			if (original instanceof SyntheticMethodBinding && original.parameters.length == 0 && original.declaringClass.isRecord()) {
-				FieldBinding component = original.declaringClass.getField(original.selector, true);
-				if (component != null) symbol = component;
-			}
 			if (method.isDeprecated()) modifiers |= 8;
 		} else if (binding instanceof FieldBinding field) {
 			symbol = field.original();
@@ -117,9 +166,24 @@ final class Symbols extends ASTVisitor {
 		} else {
 			return;
 		}
+		add(start, last, symbol, kind, modifiers);
+	}
+
+	private void add(int start, int last, Object symbol, int kind, int modifiers) {
 		Integer id = this.ids.get(symbol);
 		if (id == null) this.ids.put(symbol, id = this.ids.size());
 		this.uses.add(new Use(start, last + 1, id, kind, modifiers));
+	}
+
+	/** What stands for the method in {@link #ids}. */
+	static Binding symbol(MethodBinding method) {
+		MethodBinding original = method.original();
+		// The accessor of a record component is the same thing as the component.
+		if (original instanceof SyntheticMethodBinding && original.parameters.length == 0 && original.declaringClass.isRecord()) {
+			FieldBinding component = original.declaringClass.getField(original.selector, true);
+			if (component != null) return component;
+		}
+		return original;
 	}
 
 	private void add(long position, Binding binding) {
@@ -146,6 +210,7 @@ final class Symbols extends ASTVisitor {
 	// Declarations
 
 	private void declare(TypeDeclaration type) {
+		if (type.binding != null) this.types.add(type.binding);
 		if ((type.bits & org.eclipse.jdt.internal.compiler.ast.ASTNode.IsAnonymousType) == 0) add(type.sourceStart, type.sourceEnd, type.binding, true);
 	}
 
@@ -227,7 +292,39 @@ final class Symbols extends ASTVisitor {
 		return true;
 	}
 
+	@Override
+	public boolean visit(LabeledStatement statement, BlockScope scope) {
+		add(statement.sourceStart, statement.labelEnd, statement, LABEL, 1);
+		this.labels.push(statement);
+		return true;
+	}
+
+	@Override
+	public void endVisit(LabeledStatement statement, BlockScope scope) {
+		this.labels.pop();
+	}
+
 	// Uses
+
+	private boolean jump(BranchStatement jump, String keyword) {
+		for (LabeledStatement statement : this.labels) {
+			if (jump.label == null || !CharOperation.equals(jump.label, statement.label)) continue;
+			int start = CharOperation.indexOf(jump.label, this.source, true, jump.sourceStart + keyword.length());
+			add(start, start + jump.label.length - 1, statement, LABEL, 0);
+			break;
+		}
+		return true;
+	}
+
+	@Override
+	public boolean visit(BreakStatement jump, BlockScope scope) {
+		return jump(jump, "break");
+	}
+
+	@Override
+	public boolean visit(ContinueStatement jump, BlockScope scope) {
+		return jump(jump, "continue");
+	}
 
 	@Override
 	public boolean visit(SingleNameReference name, BlockScope scope) {
@@ -240,8 +337,11 @@ final class Symbols extends ASTVisitor {
 		int first = name.indexOfFirstFieldBinding - 1;
 		if (first >= 0 && first < name.sourcePositions.length) {
 			add(name.sourcePositions[first], name.binding);
-			// The type before a static field, as in Main.count
-			if (first > 0 && name.binding instanceof FieldBinding field && field.isStatic()) add(name.sourcePositions[first - 1], field.declaringClass);
+			// The types before a static field, as in Main.count, or before another type
+			ReferenceBinding type = name.binding instanceof FieldBinding field ? field.declaringClass
+					: name.binding instanceof ReferenceBinding inner ? inner.enclosingType() : null;
+			if (type != null && !(name.binding instanceof FieldBinding field && !field.isStatic()))
+				for (int i = first - 1; i >= 0 && type != null; i--, type = type.enclosingType()) add(name.sourcePositions[i], type);
 		}
 		for (int i = 0; name.otherBindings != null && i < name.otherBindings.length; i++) {
 			int index = name.indexOfFirstFieldBinding + i;

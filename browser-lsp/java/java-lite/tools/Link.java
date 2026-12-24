@@ -20,9 +20,9 @@ import java.util.stream.*;
  * Usage: Link.java OUT.jar MAIN-CLASS ROOT[,ROOT...] INPUT...
  */
 public class Link {
-	/** Methods of the compiler that all of its potentially endless work passes through. */
+	/** Methods that all potentially endless work passes through: of the compiler, and "token" of the formatter. */
 	static final Set<String> CANCELLATION_POINTS = Set.of("resolveType", "resolve", "analyseCode", "generateCode", "traverse",
-			"scopeTrialCheck", "parseCheck", "primaryPhase", "secondaryPhase", "reduce", "copy", "genericTypeSignature");
+			"scopeTrialCheck", "parseCheck", "primaryPhase", "secondaryPhase", "reduce", "copy", "genericTypeSignature", "token");
 	static final ClassDesc CANCELLATION = ClassDesc.of("javalite.Cancellation");
 
 	static final Map<String, byte[]> input = new HashMap<>();

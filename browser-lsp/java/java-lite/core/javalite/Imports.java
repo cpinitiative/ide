@@ -31,21 +31,15 @@ final class Imports {
 	private void readDeclarations() {
 		Scanner scanner = scanner(this.document.text());
 		String previous = "";
-		int last = -1;
-		while (scanner.currentPosition > last) {
-			last = scanner.currentPosition;
-			try {
-				TerminalToken token = scanner.getNextToken();
-				if (token == TerminalToken.TokenNameEOF) return;
-				String text = token == TerminalToken.TokenNameIdentifier ? new String(scanner.getCurrentIdentifierSource()) : "";
-				switch (previous) {
-					case "class", "interface", "enum", "record" -> this.declared.add(text);
-					default -> { }
-				}
-				previous = text.isEmpty() ? new String(scanner.getCurrentTokenSource()) : text;
-			} catch (InvalidInputException e) {
-				// Such as a string that is being typed. The next line is fine again.
+		for (TerminalToken token; (token = next(scanner)) != TerminalToken.TokenNameEOF;) {
+			// Such as a string that is being typed. The next line is fine again.
+			if (token == TerminalToken.TokenNameNotAToken) continue;
+			String text = token == TerminalToken.TokenNameIdentifier ? new String(scanner.getCurrentIdentifierSource()) : "";
+			switch (previous) {
+				case "class", "interface", "enum", "record" -> this.declared.add(text);
+				default -> { }
 			}
+			previous = text.isEmpty() ? new String(scanner.getCurrentTokenSource()) : text;
 		}
 	}
 
@@ -83,6 +77,17 @@ final class Imports {
 		return scanner;
 	}
 
+	/** The next token of a program that may be broken: TokenNameNotAToken for an unterminated literal, for example. */
+	static TerminalToken next(Scanner scanner) {
+		int last = scanner.currentPosition;
+		try {
+			return scanner.getNextToken();
+		} catch (InvalidInputException e) {
+			// The scanner has moved past it, or else is at the end.
+			return scanner.currentPosition > last ? TerminalToken.TokenNameNotAToken : TerminalToken.TokenNameEOF;
+		}
+	}
+
 	/** Whether an import or a class in the file already gives this simple name to another type. */
 	boolean conflicts(String qualifiedName) {
 		if (this.declared.contains(qualifiedName.substring(qualifiedName.lastIndexOf('.') + 1))) return true;
@@ -99,15 +104,35 @@ final class Imports {
 
 	/** The edit that imports the type, keeping sorted imports sorted. */
 	Map<String, Object> add(String qualifiedName) {
-		String line = "import " + qualifiedName + ";";
-		if (this.names.isEmpty())
-			return edit(this.start, this.start == 0 ? line + "\n\n" : "\n\n" + line);
-		int after = -1;
-		for (int i = 0; i < this.names.size(); i++)
-			if (this.names.get(i).compareTo(qualifiedName) < 0) after = i;
-		if (after >= 0) return edit(this.ends.get(after), "\n" + line);
-		int first = this.document.text().lastIndexOf("import", this.ends.get(0));
-		return edit(first, line + "\n");
+		return add(List.of(qualifiedName)).get(0);
+	}
+
+	/** The edits that import the types, whose names have to be sorted. */
+	List<Map<String, Object>> add(List<String> qualifiedNames) {
+		if (qualifiedNames.isEmpty()) return List.of();
+		String newline = this.document.newline();
+		if (this.names.isEmpty()) {
+			String lines = String.join(newline, qualifiedNames.stream().map(name -> "import " + name + ";").toList());
+			return List.of(edit(this.start, this.start == 0 ? lines + newline + newline : newline + newline + lines));
+		}
+		List<Map<String, Object>> edits = new ArrayList<>();
+		for (String qualifiedName : qualifiedNames) {
+			String line = "import " + qualifiedName + ";";
+			int after = -1;
+			for (int i = 0; i < this.names.size(); i++)
+				if (this.names.get(i).compareTo(qualifiedName) < 0) after = i;
+			edits.add(after >= 0 ? edit(this.ends.get(after), newline + line)
+					: edit(this.document.text().lastIndexOf("import", this.ends.get(0)), line + newline));
+		}
+		return edits;
+	}
+
+	/** The program with these imports, for finding out what else is wrong with it. */
+	String with(Set<String> qualifiedNames) {
+		String text = this.document.text();
+		StringBuilder result = new StringBuilder(text.substring(0, this.start));
+		for (String name : qualifiedNames) result.append("import ").append(name).append(';');
+		return result.append(text.substring(this.start)).toString();
 	}
 
 	private Map<String, Object> edit(int offset, String text) {

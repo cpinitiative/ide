@@ -1,0 +1,709 @@
+# <name>, a program, and what jdtls 1.64 makes of it with four spaces per level
+=== bfs-grid
+import java.util.*;
+class Grid {
+  static int[] dx = {1,0,-1,0}, dy={0,1,0,-1};
+  static final int[][] DIRS = {{1,2},{3,4},{-1,0},{0,-1}};
+  static int[][] dirs2 = new int[][]{{1, 0}, {0, 1},
+      {-1, 0},
+      {0, -1}};
+  static char[][] g; static boolean[][] vis;
+  static void bfs(int sx,int sy){
+    ArrayDeque<int[]> q = new ArrayDeque<>();
+    q.add(new int[]{sx,sy}); vis[sx][sy]=true;
+    while(!q.isEmpty()){
+      int[] c=q.poll();
+      for(int d=0;d<4;d++){
+        int nx=c[0]+dx[d], ny=c[1]+dy[d];
+        if(nx<0||ny<0||nx>=g.length||ny>=g[0].length||vis[nx][ny]||g[nx][ny]=='#') continue;
+        vis[nx][ny]=true;
+        q.add(new int[]{nx,ny});
+      }
+    }
+  }
+}
+---
+import java.util.*;
+
+class Grid {
+    static int[] dx = { 1, 0, -1, 0 }, dy = { 0, 1, 0, -1 };
+    static final int[][] DIRS = { { 1, 2 }, { 3, 4 }, { -1, 0 }, { 0, -1 } };
+    static int[][] dirs2 = new int[][] { { 1, 0 }, { 0, 1 },
+            { -1, 0 },
+            { 0, -1 } };
+    static char[][] g;
+    static boolean[][] vis;
+
+    static void bfs(int sx, int sy) {
+        ArrayDeque<int[]> q = new ArrayDeque<>();
+        q.add(new int[] { sx, sy });
+        vis[sx][sy] = true;
+        while (!q.isEmpty()) {
+            int[] c = q.poll();
+            for (int d = 0; d < 4; d++) {
+                int nx = c[0] + dx[d], ny = c[1] + dy[d];
+                if (nx < 0 || ny < 0 || nx >= g.length || ny >= g[0].length || vis[nx][ny] || g[nx][ny] == '#')
+                    continue;
+                vis[nx][ny] = true;
+                q.add(new int[] { nx, ny });
+            }
+        }
+    }
+}
+=== switch-new
+public class Main {
+enum Op{ADD,SUB,MUL}
+static int apply(Op op,int a,int b){
+return switch(op){case ADD->a+b;case SUB->a-b;
+case MUL->{int r=0;for(int i=0;i<b;i++)r+=a;yield r;}};
+}
+static String name(Object o){ return switch(o){
+ case Integer i when i>10->"big";
+ case Integer i->"int";
+ case String s->s;
+ case null,default->"?";
+ }; }
+ static int old(String s){ int v=switch(s){ case "a","b": yield 1; default: yield 2; }; return v; }
+}
+---
+public class Main {
+    enum Op {
+        ADD, SUB, MUL
+    }
+
+    static int apply(Op op, int a, int b) {
+        return switch (op) {
+            case ADD -> a + b;
+            case SUB -> a - b;
+            case MUL -> {
+                int r = 0;
+                for (int i = 0; i < b; i++)
+                    r += a;
+                yield r;
+            }
+        };
+    }
+
+    static String name(Object o) {
+        return switch (o) {
+            case Integer i when i > 10 -> "big";
+            case Integer i -> "int";
+            case String s -> s;
+            case null, default -> "?";
+        };
+    }
+
+    static int old(String s) {
+        int v = switch (s) {
+            case "a", "b":
+                yield 1;
+            default:
+                yield 2;
+        };
+        return v;
+    }
+}
+=== records
+import java.util.*;
+record Point(int x,int y)implements Comparable<Point>{
+Point{if(x<0)throw new IllegalArgumentException();}
+static Point origin(){return new Point(0,0);}
+public int compareTo(Point o){return x!=o.x?Integer.compare(x,o.x):Integer.compare(y,o.y);}
+}
+record Edge(int to,long w){}
+record Empty(){}
+sealed interface Shape permits Circle,Square{}
+record Circle(double r)implements Shape{}
+record Square(double s)implements Shape{}
+public class Main{static double area(Shape s){return switch(s){case Circle(double r)->Math.PI*r*r;case Square(var q)->q*q;};}
+ static void m(Object o){if(o instanceof Point(int a,int b)&&a>b)System.out.println(a);if(!(o instanceof String s))return;System.out.println(s);}
+}
+---
+import java.util.*;
+
+record Point(int x, int y) implements Comparable<Point> {
+    Point {
+        if (x < 0)
+            throw new IllegalArgumentException();
+    }
+
+    static Point origin() {
+        return new Point(0, 0);
+    }
+
+    public int compareTo(Point o) {
+        return x != o.x ? Integer.compare(x, o.x) : Integer.compare(y, o.y);
+    }
+}
+
+record Edge(int to, long w) {
+}
+
+record Empty() {
+}
+
+sealed interface Shape permits Circle, Square {
+}
+
+record Circle(double r) implements Shape {
+}
+
+record Square(double s) implements Shape {
+}
+
+public class Main {
+    static double area(Shape s) {
+        return switch (s) {
+            case Circle(double r) -> Math.PI * r * r;
+            case Square(var q) -> q * q;
+        };
+    }
+
+    static void m(Object o) {
+        if (o instanceof Point(int a, int b) && a > b)
+            System.out.println(a);
+        if (!(o instanceof String s))
+            return;
+        System.out.println(s);
+    }
+}
+=== text-block
+public class Main {
+    public static void main(String[] args) {
+            String s = """
+                hello
+                  world "quoted"
+                """;
+        String t="""
+        a
+            b\
+        c""" + s;
+          System.out.println(s+t); foo("""
+             x
+             """, 1);
+    }
+    static void foo(String a,int b){}
+}
+---
+public class Main {
+    public static void main(String[] args) {
+        String s = """
+                hello
+                  world "quoted"
+                """;
+        String t = """
+                a
+                    b\
+                c""" + s;
+        System.out.println(s + t);
+        foo("""
+                x
+                """, 1);
+    }
+
+    static void foo(String a, int b) {
+    }
+}
+=== streams
+import java.util.*;import java.util.stream.*;
+public class Main{public static void main(String[] a){
+List<Integer> v=IntStream.range(0,10).boxed().filter(x->x%2==0).map(x->x*x).sorted(Comparator.reverseOrder()).collect(Collectors.toList());
+Map<Integer,List<String>> m=Stream.of("a","bb","cc").collect(Collectors.groupingBy(String::length,TreeMap::new,Collectors.toList()));
+int s=v.stream()
+.mapToInt(Integer::intValue)
+   .filter(x -> {
+ return x>3;
+})
+.sum();
+String r=v.stream().map(String::valueOf).collect(Collectors.joining(","));
+System.out.println(s+r+m);
+}}
+---
+import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+    public static void main(String[] a) {
+        List<Integer> v = IntStream.range(0, 10).boxed().filter(x -> x % 2 == 0).map(x -> x * x)
+                .sorted(Comparator.reverseOrder()).collect(Collectors.toList());
+        Map<Integer, List<String>> m = Stream.of("a", "bb", "cc")
+                .collect(Collectors.groupingBy(String::length, TreeMap::new, Collectors.toList()));
+        int s = v.stream()
+                .mapToInt(Integer::intValue)
+                .filter(x -> {
+                    return x > 3;
+                })
+                .sum();
+        String r = v.stream().map(String::valueOf).collect(Collectors.joining(","));
+        System.out.println(s + r + m);
+    }
+}
+=== lambdas
+import java.util.*;import java.util.function.*;
+class L{
+Runnable r=()->{};Runnable r2=()->System.out.println();
+BiFunction<Integer,Integer,Integer> f=(a,b)->{int c=a+b;return c;};
+Comparator<int[]> cmp=(int[] x,int[] y)->x[0]-y[0];
+void m(){Arrays.sort(new int[3][2],(p,q)->{
+if(p[0]!=q[0])return Integer.compare(p[0],q[0]);
+return Integer.compare(p[1],q[1]);});
+PriorityQueue<long[]> pq=new PriorityQueue<>((x,y)->Long.compare(x[1],y[1]));
+new Thread(new Runnable(){public void run(){System.out.println("x");}}).start();
+Supplier<Supplier<String>> s=()->()->"x";
+}}
+---
+import java.util.*;
+import java.util.function.*;
+
+class L {
+    Runnable r = () -> {
+    };
+    Runnable r2 = () -> System.out.println();
+    BiFunction<Integer, Integer, Integer> f = (a, b) -> {
+        int c = a + b;
+        return c;
+    };
+    Comparator<int[]> cmp = (int[] x, int[] y) -> x[0] - y[0];
+
+    void m() {
+        Arrays.sort(new int[3][2], (p, q) -> {
+            if (p[0] != q[0])
+                return Integer.compare(p[0], q[0]);
+            return Integer.compare(p[1], q[1]);
+        });
+        PriorityQueue<long[]> pq = new PriorityQueue<>((x, y) -> Long.compare(x[1], y[1]));
+        new Thread(new Runnable() {
+            public void run() {
+                System.out.println("x");
+            }
+        }).start();
+        Supplier<Supplier<String>> s = () -> () -> "x";
+    }
+}
+=== longlines
+import java.util.*;
+public class Main {
+    static long veryLongMethodName(int firstParameter, int secondParameter, long thirdParameter, String fourthParameter, List<Integer> fifth) throws java.io.IOException, InterruptedException {
+        if (firstParameter > 100 && secondParameter < 2000 || thirdParameter == 1000000007L && fourthParameter.equals("something long") || fifth.isEmpty()) return 1;
+        long total = firstParameter * 1000003L + secondParameter * 998244353L + thirdParameter * 1000000007L + fourthParameter.length() * 31L + fifth.size();
+        System.out.println("The answer is " + total + " and the parameters were " + firstParameter + ", " + secondParameter + ", " + thirdParameter + "!");
+        int[] primes = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139};
+        Map<Integer, Map<String, List<Integer>>> reallyLongVariableName = new HashMap<Integer, Map<String, List<Integer>>>(Collections.emptyMap());
+        return total > 5 ? veryLongMethodName(firstParameter + 1, secondParameter + 2, thirdParameter + 3, fourthParameter + "x", fifth) : veryLongMethodName(1, 2, 3, "", fifth);
+    }
+}
+---
+import java.util.*;
+
+public class Main {
+    static long veryLongMethodName(int firstParameter, int secondParameter, long thirdParameter, String fourthParameter,
+            List<Integer> fifth) throws java.io.IOException, InterruptedException {
+        if (firstParameter > 100 && secondParameter < 2000
+                || thirdParameter == 1000000007L && fourthParameter.equals("something long") || fifth.isEmpty())
+            return 1;
+        long total = firstParameter * 1000003L + secondParameter * 998244353L + thirdParameter * 1000000007L
+                + fourthParameter.length() * 31L + fifth.size();
+        System.out.println("The answer is " + total + " and the parameters were " + firstParameter + ", "
+                + secondParameter + ", " + thirdParameter + "!");
+        int[] primes = { 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97,
+                101, 103, 107, 109, 113, 127, 131, 137, 139 };
+        Map<Integer, Map<String, List<Integer>>> reallyLongVariableName = new HashMap<Integer, Map<String, List<Integer>>>(
+                Collections.emptyMap());
+        return total > 5
+                ? veryLongMethodName(firstParameter + 1, secondParameter + 2, thirdParameter + 3, fourthParameter + "x",
+                        fifth)
+                : veryLongMethodName(1, 2, 3, "", fifth);
+    }
+}
+=== comments
+/*
+   ID: someone
+LANG: JAVA
+  TASK: milk
+*/
+import java.util.*; // utilities
+/** Doc comment   with  spaces
+ * and more
+ *    @author   me
+ */
+public class Main { // trailing
+    //comment without space
+      /* block */ int x; /* after */
+    /**
+     * Computes.
+     * @param n the n
+     * @param longer the other
+     * @return something <b>bold</b>
+     */
+    int f(int n,int longer){
+        // first
+        int a=1;      // aligned
+        int bbbb=2;   // aligned
+
+        //  if(a>1) return 2;
+//        System.out.println("disabled");
+        /*
+         * multi
+           line
+         */
+        return a+bbbb+/*inline*/n; // This is a very long trailing comment that goes far beyond the limit of the line length so that it wraps around somewhere
+    }
+    // This is a very long line comment that goes far beyond the limit of the line length, so that the formatter has to wrap it somewhere, I think.
+
+
+
+    // end
+}
+// after everything
+---
+
+/*
+   ID: someone
+LANG: JAVA
+  TASK: milk
+*/
+import java.util.*; // utilities
+
+/**
+ * Doc comment with spaces
+ * and more
+ * 
+ * @author me
+ */
+public class Main {
+    // trailing
+    // comment without space
+    /* block */ int x; /* after */
+
+    /**
+     * Computes.
+     * 
+     * @param n      the n
+     * @param longer the other
+     * @return something <b>bold</b>
+     */
+    int f(int n, int longer) {
+        // first
+        int a = 1; // aligned
+        int bbbb = 2; // aligned
+
+        // if(a>1) return 2;
+        // System.out.println("disabled");
+        /*
+         * multi
+         * line
+         */
+        return a + bbbb + /* inline */n; // This is a very long trailing comment that goes far beyond the limit of the
+                                         // line length so that it wraps around somewhere
+    }
+    // This is a very long line comment that goes far beyond the limit of the line
+    // length, so that the formatter has to wrap it somewhere, I think.
+
+    // end
+}
+// after everything
+=== ifelse
+class A{
+int f(int x,int y){
+if(x>0)if(y>0)return 1;else return 2;else if(x<0){return 3;}
+else return 4;
+}
+void g(int n){
+outer:for(int i=0,j=n;i<j;i++,j--){for(;;){if(i==j)break outer;else continue outer;}}
+while(n>0)n/=2;
+do n++;while(n<10);
+do{n++;}while(n<20);
+for(;n<5;);
+if(n==1){}else{}
+{int q=1;}
+;
+try{g(1);}catch(IllegalStateException|IllegalArgumentException e){}finally{n=1;}
+try(var s=new java.util.Scanner(System.in);var t=new java.util.Scanner("")){s.next();}
+synchronized(this){n++;}
+assert n>0:"bad";
+throw new RuntimeException();
+}
+}
+---
+class A {
+    int f(int x, int y) {
+        if (x > 0)
+            if (y > 0)
+                return 1;
+            else
+                return 2;
+        else if (x < 0) {
+            return 3;
+        } else
+            return 4;
+    }
+
+    void g(int n) {
+        outer: for (int i = 0, j = n; i < j; i++, j--) {
+            for (;;) {
+                if (i == j)
+                    break outer;
+                else
+                    continue outer;
+            }
+        }
+        while (n > 0)
+            n /= 2;
+        do
+            n++;
+        while (n < 10);
+        do {
+            n++;
+        } while (n < 20);
+        for (; n < 5;)
+            ;
+        if (n == 1) {
+        } else {
+        }
+        {
+            int q = 1;
+        }
+        ;
+        try {
+            g(1);
+        } catch (IllegalStateException | IllegalArgumentException e) {
+        } finally {
+            n = 1;
+        }
+        try (var s = new java.util.Scanner(System.in); var t = new java.util.Scanner("")) {
+            s.next();
+        }
+        synchronized (this) {
+            n++;
+        }
+        assert n > 0 : "bad";
+        throw new RuntimeException();
+    }
+}
+=== wrapped-by-user
+class W {
+    int f(int a, int b) {
+        int r = f(a,
+            b);
+        int s = a
+            + b
+            + 1;
+        if (a > 1
+            && b > 2) return 1;
+        String t = "x" +
+            "y" +
+              "z";
+        return f(
+            1,
+            2
+        );
+    }
+    int[][] table = {
+        {1, 2, 3},
+        {4, 5, 6},
+    };
+    int[] list = {
+        1, 2,
+        3, 4
+    };
+}
+---
+class W {
+    int f(int a, int b) {
+        int r = f(a,
+                b);
+        int s = a
+                + b
+                + 1;
+        if (a > 1
+                && b > 2)
+            return 1;
+        String t = "x" +
+                "y" +
+                "z";
+        return f(
+                1,
+                2);
+    }
+
+    int[][] table = {
+            { 1, 2, 3 },
+            { 4, 5, 6 },
+    };
+    int[] list = {
+            1, 2,
+            3, 4
+    };
+}
+=== on-off
+class A {
+    // @formatter:off
+    int[][] m = {{1,0,0},
+                 {0,1,0}};
+    // @formatter:on
+    int  x=1;
+}
+---
+class A {
+    // @formatter:off
+    int[][] m = {{1,0,0},
+                 {0,1,0}};
+    // @formatter:on
+    int x = 1;
+}
+=== blank-lines
+
+
+
+import java.util.*;
+
+
+import java.io.*;
+
+
+
+public class Main {
+
+
+
+    int a;
+
+
+    int b;
+    void f() {
+
+
+        int x = 1;
+
+
+
+        int y = 2;
+
+    }
+    void g() {}
+
+}
+
+
+---
+
+import java.util.*;
+
+import java.io.*;
+
+public class Main {
+
+    int a;
+
+    int b;
+
+    void f() {
+
+        int x = 1;
+
+        int y = 2;
+
+    }
+
+    void g() {
+    }
+
+}
+=== generics
+import java.util.*;
+class Pair<A extends Comparable<A>,B>{final A a;final B b;Pair(A a,B b){this.a=a;this.b=b;}
+static<T extends Comparable<? super T>>T max(Collection<?extends T>c){T best=null;for(T t:c)if(best==null||t.compareTo(best)>0)best=t;return best;}
+Map<String,List<int[]>>m=new HashMap<>();List<Integer>[]adj;
+@SuppressWarnings("unchecked")void init(int n){adj=new List[n];for(int i=0;i<n;i++)adj[i]=new ArrayList<>();Collections.<Integer>emptyList();}
+}
+---
+import java.util.*;
+
+class Pair<A extends Comparable<A>, B> {
+    final A a;
+    final B b;
+
+    Pair(A a, B b) {
+        this.a = a;
+        this.b = b;
+    }
+
+    static <T extends Comparable<? super T>> T max(Collection<? extends T> c) {
+        T best = null;
+        for (T t : c)
+            if (best == null || t.compareTo(best) > 0)
+                best = t;
+        return best;
+    }
+
+    Map<String, List<int[]>> m = new HashMap<>();
+    List<Integer>[] adj;
+
+    @SuppressWarnings("unchecked")
+    void init(int n) {
+        adj = new List[n];
+        for (int i = 0; i < n; i++)
+            adj[i] = new ArrayList<>();
+        Collections.<Integer>emptyList();
+    }
+}
+=== unicode
+class Übung{String s="héllo → 世界 😀";int größe=1;// ärger   
+char c='é';/* 😀   x */}
+---
+class Übung {
+    String s = "héllo → 世界 😀";
+    int größe = 1;// ärger
+    char c = 'é';
+    /* 😀 x */}
+=== broken-midtype
+import java.util.*;
+public class Main{
+static List<Integer> v=new ArrayList<>();
+public static void main(String[] a){
+for(int i=0;i<3;i++){
+v.
+}
+int q=1;
+}
+}
+---
+import java.util.*;
+
+public class Main {
+    static List<Integer> v = new ArrayList<>();
+
+public static void main(String[] a){
+for(int i=0;i<3;i++){
+v.
+}
+int q=1;
+}
+}
+=== broken-missing-semi
+class A{
+void f(){
+int x=1
+int y=2;
+}
+void g(){int z=3;}
+}
+---
+class A {
+void f(){
+int x=1
+int y=2;
+}
+
+    void g() {
+        int z = 3;
+    }
+}
+=== broken-char
+class A{char c='ab';int  x=1;\ int y;# int z;}
+---
+class A {char c='ab';
+    int x = 1;\
+    int y;#
+    int z;
+}

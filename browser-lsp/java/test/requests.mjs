@@ -12,6 +12,8 @@ export async function ask(client, programs, positions) {
 		for (const method of ['documentSymbol', 'semanticTokens/full']) {
 			record(method, await client.at(method));
 		}
+		const options = { tabSize: 4, insertSpaces: true };
+		record('formatting', await client.at('formatting', undefined, { options }));
 		const offsets = [offset, ...Array.from({ length: positions - 1 }, () => random(text.length))];
 		for (const position of offsets.map((o) => positionAt(text, o))) {
 			const place = `${position.line + 1}:${position.character}`;
@@ -21,9 +23,11 @@ export async function ask(client, programs, positions) {
 				'hover',
 				'definition',
 				'references',
-				'documentHighlight'
+				'documentHighlight',
+				'prepareRename',
+				'rename'
 			]) {
-				const answer = await client.at(method, position);
+				const answer = await client.at(method, position, { newName: 'args' });
 				record(`${method} at ${place}`, answer);
 				const items = method === 'completion' ? (answer.result?.items ?? []) : [];
 				for (const item of items.slice(0, 3)) {
@@ -31,9 +35,25 @@ export async function ask(client, programs, positions) {
 				}
 			}
 		}
+		const [start, end] = offsets
+			.slice(0, 2)
+			.sort((a, b) => a - b)
+			.map((o) => positionAt(text, o));
+		record(
+			'rangeFormatting',
+			await client.at('rangeFormatting', undefined, { options, range: { start, end } })
+		);
 		record('diagnostics', await diagnostics);
-		const context = { diagnostics: await diagnostics };
-		record('codeAction', await client.at('codeAction', undefined, { range: {}, context }));
+		// Compilers report some problems in the order of a hash table with identity hashes.
+		const sorted = (await diagnostics).toSorted((a, b) =>
+			JSON.stringify(a) < JSON.stringify(b) ? -1 : 1
+		);
+		for (const context of [
+			{ diagnostics: sorted },
+			{ diagnostics: [], only: ['source.organizeImports'] }
+		]) {
+			record('codeAction', await client.at('codeAction', undefined, { range: {}, context }));
+		}
 	}
 	return answers;
 }

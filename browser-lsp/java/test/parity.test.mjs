@@ -16,6 +16,7 @@ const BROKEN_PROGRAMS = 100;
 // Left there by build.sh.
 const javaLite = join(import.meta.dirname, '../.cache/java-lite/java-lite');
 const sources = join(import.meta.dirname, '../java-lite/test/completion.txt');
+const unformatted = join(import.meta.dirname, '../java-lite/test/formatting.txt');
 
 function connectToJvm() {
 	const jvm = spawn(javaLite, ['--stdio'], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -54,6 +55,13 @@ function programs() {
 				offset: code.indexOf('@@')
 			};
 		});
+	for (const block of readFileSync(unformatted, 'utf8').split('\n=== ').slice(1)) {
+		const [name, text] = block.split(/\n([^]*?)\n---\n/);
+		working.push({ name, text, offset: text.length >> 1 });
+	}
+	// The compiler's code generator throws an exception, which the server has to catch.
+	const pattern = 'class A { boolean f(Object o) { return o instanceof P(int a, String b); } }';
+	working.push({ name: 'record', text: `record P(int x, Strin y) {} ${pattern}`, offset: 8 });
 	const random = randomizer(2);
 	const junk = [
 		'(',

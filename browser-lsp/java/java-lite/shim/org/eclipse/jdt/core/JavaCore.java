@@ -15,4 +15,12 @@ public final class JavaCore {
 	public static Hashtable<String, String> getOptions() {
 		return new Hashtable<>();
 	}
+
+	public static Hashtable<String, String> getDefaultOptions() {
+		return getOptions();
+	}
+
+	public static String latestSupportedJavaVersion() {
+		return CompilerOptions.getLatestVersion();
+	}
 }

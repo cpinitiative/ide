@@ -1,6 +1,6 @@
 /** How the worker starts, schedules and survives; what it answers is up to parity.test.mjs. */
 
-/* global harness, startWorker, sleep, endless -- set on the page's window */
+/* global harness, startWorker, sleep, format, endless -- set on the page's window */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { openPage } from './browser.mjs';
@@ -11,6 +11,8 @@ before(async () => {
 	await page.evaluate(() => {
 		window.startWorker = harness.startWorker;
 		window.sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+		window.format = (client) =>
+			client.at('formatting', undefined, { options: { tabSize: 4, insertSpaces: true } });
 		// Type inference takes time exponential in the depth.
 		const calls = Array.from({ length: 30 }).reduce((inner, _, i) => `f(x${i} -> ${inner})`, '1');
 		window.endless = `import java.util.function.*; class A {
@@ -93,12 +95,14 @@ test('survives programs that exhaust the stack', async () => {
 		const calls = '.append(1)'.repeat(15_000);
 		client.open(`class A { Object o = new StringBuilder()${calls}; int bad = "x"; }`);
 		const { error } = await client.at('semanticTokens/full');
+		const formatting = await format(client);
 		const deep = await client.diagnostics();
 		client.open('class A { int bad = "x"; }');
 		const [{ message }] = await client.diagnostics();
-		return { error, deep, message };
+		return { error, formatting, deep, message };
 	});
 	assert.equal(result.error.code, -32801);
+	assert.equal(result.formatting.error.code, -32801);
 	assert.deepEqual(result.deep, []);
 	assert.match(result.message, /Type mismatch/);
 });
@@ -123,4 +127,21 @@ test('gives up on endless type inference and recovers', async () => {
 	assert.ok(second < 1000, `${second} ms`);
 	assert.ok(waited < 3000, `${waited} ms`);
 	assert.match(message, /Type mismatch/);
+});
+
+test('gives up on formatting that takes too long and recovers', async () => {
+	const { slow, edits } = await page.evaluate(async () => {
+		const { client } = await startWorker();
+		// Trying out where to wrap the lines takes long for nested calls.
+		const calls = 'foo(aaaaa, bbb, '.repeat(60) + '1' + ', cccc, ddd)'.repeat(60);
+		client.open(`class A { ${`int x = ${calls}; `.repeat(100)} }`);
+		const slow = await format(client);
+		client.open('class A {int x;\n}\n');
+		return { slow, edits: (await format(client)).result };
+	});
+	assert.equal(slow.error.code, -32800);
+	assert.deepEqual(
+		edits.map(({ newText }) => newText),
+		['\n    ']
+	);
 });

@@ -1,8 +1,9 @@
 # java-lite in a web worker
 
 Runs a Java language server in the user's browser. [`java-lite/core`](java-lite/README.md) is Eclipse
-JDT's compiler and completion engine with a thin LSP layer. [TeaVM](https://teavm.org) compiles its bytecode ahead of time to WebAssembly, so nothing is
-interpreted and no JVM is shipped. This directory adds what the browser needs around it.
+JDT's compiler, completion engine and formatter with a thin LSP layer. [TeaVM](https://teavm.org)
+compiles its bytecode ahead of time to WebAssembly, so nothing is interpreted and no JVM is shipped.
+This directory adds what the browser needs around it.
 
 ```sh
 JAVA_HOME=/path/to/jdk-25 ./build.sh

@@ -18,6 +18,11 @@ final class TextDocument {
 		return this.text;
 	}
 
+	/** The one that is used in the text. */
+	String newline() {
+		return this.text.contains("\r\n") ? "\r\n" : "\n";
+	}
+
 	private void setText(String text) {
 		this.text = text;
 		int[] starts = new int[16];

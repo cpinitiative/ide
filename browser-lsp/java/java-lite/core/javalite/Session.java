@@ -11,14 +11,15 @@ import java.util.function.Consumer;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.jdt.core.CompletionProposal;
 import org.eclipse.jdt.core.Signature;
-import org.eclipse.jdt.core.compiler.InvalidInputException;
 import org.eclipse.jdt.internal.codeassist.InternalCompletionProposal;
+import org.eclipse.jdt.internal.compiler.ast.CompilationUnitDeclaration;
 import org.eclipse.jdt.internal.compiler.classfmt.ClassFileReader;
 import org.eclipse.jdt.internal.compiler.lookup.Binding;
 import org.eclipse.jdt.internal.compiler.lookup.FieldBinding;
 import org.eclipse.jdt.internal.compiler.lookup.MethodBinding;
 import org.eclipse.jdt.internal.compiler.lookup.ReferenceBinding;
 import org.eclipse.jdt.internal.compiler.parser.Scanner;
+import org.eclipse.jdt.internal.compiler.parser.TerminalToken;
 
 /**
  * One client of the language server: LSP messages in, LSP messages out. Not thread-safe; the host
@@ -77,6 +78,8 @@ public final class Session {
 			if (id != null) send(Json.object("jsonrpc", "2.0", "id", id, "result", result));
 		} catch (OperationCanceledException e) {
 			fail(id, -32800, "Canceled");
+		} catch (Rename.Refusal e) {
+			fail(id, -32803, e.getMessage());
 		} catch (UnsupportedOperationException e) {
 			fail(id, -32601, "Unsupported: " + method);
 		} catch (RuntimeException | StackOverflowError e) {
@@ -162,8 +165,11 @@ public final class Session {
 			case "textDocument/definition" -> locations(file, offset, true);
 			case "textDocument/references" -> locations(file, offset, false);
 			case "textDocument/documentHighlight" -> highlights(file, offset);
+			case "textDocument/prepareRename" -> new Rename(document, offset, this::compile).prepare();
+			case "textDocument/rename" -> new Rename(document, offset, this::compile).edit((String) Json.get(params, "newName"));
 			case "textDocument/semanticTokens/full" -> semanticTokens(file);
-			case "textDocument/codeAction" -> codeActions(document, params);
+			case "textDocument/codeAction" -> QuickFixes.find(this.api, document, Json.get(params, "context"), this::compile);
+			case "textDocument/formatting", "textDocument/rangeFormatting" -> Formatting.format(document, params);
 			default -> throw new UnsupportedOperationException();
 		};
 	}
@@ -174,7 +180,9 @@ public final class Session {
 				"completionProvider", Json.object("triggerCharacters", List.of(".", ":", "@"), "resolveProvider", true),
 				"signatureHelpProvider", Json.object("triggerCharacters", List.of("(", ",")),
 				"hoverProvider", true, "definitionProvider", true, "referencesProvider", true, "documentHighlightProvider", true,
-				"documentSymbolProvider", true, "codeActionProvider", Json.object("codeActionKinds", List.of("quickfix")),
+				"renameProvider", Json.object("prepareProvider", true),
+				"documentSymbolProvider", true, "documentFormattingProvider", true, "documentRangeFormattingProvider", true,
+				"codeActionProvider", Json.object("codeActionKinds", List.of("quickfix", QuickFixes.ORGANIZE_IMPORTS)),
 				"semanticTokensProvider", Json.object("full", true, "legend",
 						Json.object("tokenTypes", Symbols.KINDS, "tokenModifiers", Symbols.MODIFIERS)));
 	}
@@ -185,10 +193,14 @@ public final class Session {
 		return file;
 	}
 
+	private CompilationUnitDeclaration compile(String text) {
+		return Analyzer.analyze(this.api, text, this.canceled::getAsBoolean);
+	}
+
 	private Analysis analysis(OpenFile file) {
 		if (file.analysis == null) {
 			file.analysis = isExcessive(file.document.text()) ? new Analysis(List.of(), List.of(), List.of())
-					: Analysis.of(Analyzer.analyze(this.api, file.document.text(), this.canceled::getAsBoolean), file.document);
+					: Analysis.of(compile(file.document.text()), file.document);
 		}
 		return file.analysis;
 	}
@@ -199,43 +211,26 @@ public final class Session {
 		Scanner scanner = Imports.scanner(text);
 		int brackets = 0;
 		int typeArguments = 0;
-		int last = -1;
-		while (scanner.currentPosition > last) {
-			last = scanner.currentPosition;
-			try {
-				switch (scanner.getNextToken()) {
-					case TokenNameLPAREN, TokenNameLBRACKET, TokenNameLBRACE -> {
-						if (++brackets > MAX_NESTING) return true;
-					}
-					case TokenNameRPAREN, TokenNameRBRACKET, TokenNameRBRACE -> brackets = Math.max(brackets - 1, 0);
-					case TokenNameLESS -> {
-						if (++typeArguments > MAX_NESTING) return true;
-					}
-					// "i < n;" opens nothing.
-					case TokenNameGREATER, TokenNameRIGHT_SHIFT, TokenNameUNSIGNED_RIGHT_SHIFT, TokenNameSEMICOLON -> typeArguments = 0;
-					case TokenNameEOF -> {
-						return false;
-					}
-					default -> { }
-				}
-			} catch (InvalidInputException e) {
-				// An unterminated literal, for example. The scanner has moved past it.
+		for (TerminalToken token; (token = Imports.next(scanner)) != TerminalToken.TokenNameEOF;) {
+			switch (token) {
+				case TokenNameLPAREN, TokenNameLBRACKET, TokenNameLBRACE -> brackets++;
+				case TokenNameRPAREN, TokenNameRBRACKET, TokenNameRBRACE -> brackets = Math.max(brackets - 1, 0);
+				case TokenNameLESS -> typeArguments++;
+				// "i < n;" opens nothing.
+				case TokenNameGREATER, TokenNameRIGHT_SHIFT, TokenNameUNSIGNED_RIGHT_SHIFT, TokenNameSEMICOLON -> typeArguments = 0;
+				default -> { }
 			}
+			if (brackets > MAX_NESTING || typeArguments > MAX_NESTING) return true;
 		}
 		return false;
 	}
 
 	// Names
 
-	private static Symbols.Use useAt(Analysis analysis, int offset) {
-		for (Symbols.Use use : analysis.uses()) if (use.start() <= offset && offset <= use.end()) return use;
-		return null;
-	}
-
 	private List<Object> locations(OpenFile file, int offset, boolean declarations) {
 		List<Object> locations = new ArrayList<>();
 		Analysis analysis = analysis(file);
-		Symbols.Use target = useAt(analysis, offset);
+		Symbols.Use target = Symbols.at(analysis.uses(), offset);
 		if (target == null) return locations;
 		for (Symbols.Use use : analysis.uses())
 			if (use.symbol() == target.symbol() && (use.isDeclaration() || !declarations))
@@ -254,6 +249,7 @@ public final class Session {
 		int line = 0;
 		int column = 0;
 		for (Symbols.Use use : analysis(file).uses()) {
+			if (use.kind() == Symbols.LABEL) continue;
 			int useLine = file.document.offsetLine(use.start());
 			int useColumn = use.start() - file.document.lineStart(useLine);
 			data.add(useLine - line);
@@ -270,7 +266,7 @@ public final class Session {
 	// Documentation
 
 	private Object hover(TextDocument document, int offset) {
-		Binding binding = Symbols.at(Analyzer.analyze(this.api, document.text(), this.canceled::getAsBoolean), offset);
+		Binding binding = Symbols.at(compile(document.text()), offset);
 		if (binding == null) return null;
 		String text = "```java\n" + Labels.declaration(binding) + "\n```";
 		ReferenceBinding type = binding instanceof MethodBinding method ? method.original().declaringClass
@@ -364,32 +360,5 @@ public final class Session {
 		}
 		signatures.sort(java.util.Comparator.comparingInt(s -> ((List<?>) Json.get(s, "parameters")).size()));
 		return signatures;
-	}
-
-	// Quick fixes
-
-	/** Offers imports for the unknown types among the given diagnostics. */
-	private List<Object> codeActions(TextDocument document, Object params) {
-		List<Object> actions = new ArrayList<>();
-		if (!(Json.get(params, "context", "diagnostics") instanceof List<?> diagnostics)) return actions;
-		for (Object diagnostic : diagnostics) {
-			String message = (String) Json.get(diagnostic, "message");
-			if (message == null || !message.contains(" cannot be resolved")) continue;
-			Object range = Json.get(diagnostic, "range");
-			char[] name = document.text().substring(document.offset(Json.get(range, "start")), document.offset(Json.get(range, "end"))).toCharArray();
-			Imports imports = new Imports(document);
-			for (ApiArchive.Entry entry : this.api.entries()) {
-				if (!entry.common || !Arrays.equals(entry.simpleName, name)) continue;
-				String qualified = entry.binaryName.replace('/', '.').replace('$', '.');
-				if (imports.conflicts(qualified) || imports.contains(qualified)) continue;
-				Map<String, Object> edit = Json.object("changes", Json.object(document.uri, List.of(imports.add(qualified))));
-				Map<String, Object> action = Json.object("title", "Import '" + new String(name) + "' (" + new String(entry.packageName) + ")",
-						"kind", "quickfix", "diagnostics", List.of(diagnostic), "edit", edit);
-				// java.util.List before java.util.concurrent.anything
-				if (new String(entry.packageName).equals("java.util")) actions.add(0, action);
-				else actions.add(action);
-			}
-		}
-		return actions;
 	}
 }
