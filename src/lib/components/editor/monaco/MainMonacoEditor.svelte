@@ -46,7 +46,6 @@ attached to the promise, so when the promise is cancelled, it logs an error.
 
 	const createMainMonacoWrapper = async (
 		language: Language,
-		compilerOptions: string,
 		theme: 'light' | 'dark' | 'huacat-pink',
 		readOnly: boolean,
 		editorElement: HTMLElement,
@@ -58,7 +57,7 @@ attached to the promise, so when the promise is cancelled, it logs an error.
 		}
 		_monacoWrapper = new MonacoEditorLanguageClientWrapper();
 
-		const monacoWrapperConfig = getMonacoWrapperConfig(language, theme, compilerOptions, {
+		const monacoWrapperConfig = getMonacoWrapperConfig(language, theme, {
 			...baseEditorOptions,
 			language,
 			readOnly,
@@ -103,7 +102,7 @@ attached to the promise, so when the promise is cancelled, it logs an error.
 </script>
 
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { EditorProps } from '../RealtimeEditor.svelte';
 
 	import { MonacoBinding } from 'y-monaco';
@@ -117,6 +116,7 @@ attached to the promise, so when the promise is cancelled, it logs an error.
 
 	import { baseEditorOptions, getMonacoWrapperConfig } from './utils';
 	import type { Language } from '$lib/types';
+	import { LanguageSession } from '$lib/lsp/LanguageSession';
 
 	let editorElement: HTMLElement;
 	let statusbarElement: HTMLElement;
@@ -167,11 +167,9 @@ attached to the promise, so when the promise is cancelled, it logs an error.
 			throw new Error('Main monaco editor language cannot be plaintext');
 		}
 
-		// Rerun when compilerOptions changes.
 		// Do not rerun when readOnly or theme change, since they are handled separately.
 		// Do not rerun when editorElement or statusbarElement changes, since they are dom elements.
 		// Dependencies are not tracked inside callbacks.
-		compilerOptions;
 
 		// Note: It's possible this will crash if this effect reruns many times
 		// in a row, faster than we can create / dispose the monaco wrapper.
@@ -187,7 +185,6 @@ attached to the promise, so when the promise is cancelled, it logs an error.
 			}
 			createMainMonacoWrapper(
 				language,
-				compilerOptions ?? '',
 				theme,
 				readOnly,
 				editorElement,
@@ -202,6 +199,18 @@ attached to the promise, so when the promise is cancelled, it logs an error.
 		});
 
 		return () => (isAlive = false);
+	});
+
+	// Code intelligence. This is separate from creating the editor so that the user can start typing
+	// before the language server is up, and so that a broken language server can't break the editor.
+	$effect(() => {
+		if (!editor) return;
+		// Changing the language replaces the editor, which reruns this effect.
+		const editorLanguage = untrack(() => language);
+		if (!editorLanguage || editorLanguage === 'plaintext') return;
+
+		const session = new LanguageSession(editor, editorLanguage, compilerOptions ?? '');
+		return () => session.dispose();
 	});
 
 	$effect(() => {

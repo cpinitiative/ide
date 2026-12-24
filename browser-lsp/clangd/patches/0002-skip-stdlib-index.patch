@@ -1,0 +1,33 @@
+Do not index the standard library a second time for <bits/stdc++.h>.
+
+It costs seconds, and the symbols come with the preamble's own index.
+
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -84,8 +84,9 @@
+ 
+     auto &PP = ASTCtx.getPreprocessor();
+     auto &CI = ASTCtx.getCompilerInvocation();
+-    if (auto Loc = Stdlib->add(CI.getLangOpts(), PP.getHeaderSearchInfo()))
+-      indexStdlib(CI, std::move(*Loc));
++    if (!includesWholeStdlib(PP))
++      if (auto Loc = Stdlib->add(CI.getLangOpts(), PP.getHeaderSearchInfo()))
++        indexStdlib(CI, std::move(*Loc));
+ 
+     // FIndex outlives the UpdateIndexCallbacks.
+     auto Task = [FIndex(FIndex), Path(Path.str()), Version(Version.str()),
+@@ -102,6 +103,14 @@
+       Task();
+   }
+ 
++  // <bits/stdc++.h> includes everything indexStdlib() would parse, and the
++  // preamble gets indexed anyway.
++  static bool includesWholeStdlib(Preprocessor &PP) {
++    return llvm::any_of(PP.getIncludedFiles(), [](const FileEntry *File) {
++      return File->tryGetRealPathName().ends_with("/bits/stdc++.h");
++    });
++  }
++
+   void indexStdlib(const CompilerInvocation &CI, StdLibLocation Loc) {
+     // This task is owned by Tasks, which outlives the TUScheduler and
+     // therefore the UpdateIndexCallbacks.

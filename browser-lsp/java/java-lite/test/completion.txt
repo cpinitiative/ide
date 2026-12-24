@@ -1,0 +1,542 @@
+# <name> | first label | labels that must be offered | labels that must not. @@ marks the cursor.
+=== member-after-dot |  | add size get isEmpty stream sort remove | wait2
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		List<Integer> a = new ArrayList<>();
+		a.@@
+	}
+}
+=== member-prefix-unclosed |  | computeIfAbsent compute computeIfPresent | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		Map<Integer, List<Integer>> adj = new HashMap<>();
+		adj.comp@@
+		int x = 5;
+	}
+}
+=== member-in-call-arg | size | size | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		int[] a = new int[5];
+		List<Integer> l = new ArrayList<>();
+		System.out.println(l.si@@
+	}
+}
+=== chained-call | | trim | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
+		int n = Integer.parseInt(br.readLine().tr@@);
+	}
+}
+=== stream-map-lambda | length | length | 
+import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		List<String> l = new ArrayList<>();
+		l.stream().map(s -> s.len@@
+	}
+}
+=== stream-collect | collect | collect | 
+import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		int[] a = {3, 1, 2};
+		var r = Arrays.stream(a).boxed().sorted(Comparator.reverseOrder()).col@@
+	}
+}
+=== collectors | groupingBy | groupingBy | 
+import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		List<String> l = new ArrayList<>();
+		var m = l.stream().collect(Collectors.gr@@
+	}
+}
+=== entry-lambda |  | getValue getKey | 
+import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		Map<String, Integer> m = new TreeMap<>();
+		m.entrySet().stream().sorted((x, y) -> x.getValue() - y.get@@)
+	}
+}
+=== comparator-lambda-array | poll | poll | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		PriorityQueue<int[]> pq = new PriorityQueue<>((p, q) -> p[0] - q[0]);
+		int[] cur = pq.po@@
+	}
+}
+=== generic-elem |  | add addAll | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		List<List<int[]>> g = new ArrayList<>();
+		for (var e : g.get(0)) {
+			g.get(e[0]).ad@@
+		}
+	}
+}
+=== var-local |  | poll pollFirst pollLast | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		var dq = new ArrayDeque<Integer>();
+		dq.poll@@
+	}
+}
+=== string-builder | append | append | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < 5; i++) sb.app@@
+		System.out.println(sb);
+	}
+}
+=== static-math |  | max min | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		long x = Math.m@@
+	}
+}
+=== static-type-no-import |  | Collections Collection | 
+public class Main {
+	public static void main(String[] args) throws IOException {
+		long x = Colle@@
+	}
+}
+=== type-auto-import |  | List | 
+public class Main {
+	public static void main(String[] args) throws IOException {
+		Lis@@
+	}
+}
+=== constructor-import | HashMap | HashMap | 
+import java.util.Map;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		Map<String, Integer> m = new HashM@@
+	}
+}
+=== constructor-expected |  | ArrayDeque LinkedList | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		Deque<Integer> d = new @@
+	}
+}
+=== constructor-args |  | InputStreamReader | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		BufferedReader br = new BufferedReader(new Inp@@
+	}
+}
+=== local-var |  | count counter2 | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		int count = 0;
+		int counter2 = 1;
+		if (cou@@
+	}
+}
+=== local-in-lambda | offset | offset | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		int offset = 3;
+		Runnable r = () -> { int val = off@@ };
+	}
+}
+=== field-and-method |  | fib find final | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	static int[] fib;
+	static int find(int x) { return x; }
+	public static void main(String[] args) throws IOException {
+		fi@@
+	}
+}
+=== this-member | value | value | 
+import java.util.*;
+
+class Node {
+	int value;
+	Node left, right;
+	Node(int v) { this.va@@ }
+}
+=== nested-class-member |  | to weight rev | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	static class Edge { int to; long weight; Edge rev() { return null; } }
+	public static void main(String[] args) throws IOException {
+		Edge e = new Edge();
+		e.@@
+	}
+}
+=== nested-class-in-list | weight | weight | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	static class Edge { int to; long weight; Edge rev() { return null; } }
+	public static void main(String[] args) throws IOException {
+		List<Edge> es = new ArrayList<>();
+		es.sort((a, b) -> Long.compare(a.we@@
+	}
+}
+=== record-accessor |  | x y dist | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	record Point(int x, int y) { int dist() { return x + y; } }
+	public static void main(String[] args) throws IOException {
+		var p = new Point(1, 2);
+		System.out.println(p.@@);
+	}
+}
+=== record-component-body | first | first | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	record Point(int first, int second) implements Comparable<Point> {
+		public int compareTo(Point o) { return Integer.compare(first, o.fi@@); }
+	}
+}
+=== switch-expression | label | label | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		int k = 3;
+		String label = "a";
+		String s = switch (k) {
+			case 1 -> "one";
+			default -> lab@@
+		};
+	}
+}
+=== switch-enum-case |  | UP DOWN LEFT RIGHT | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	enum Dir { UP, DOWN, LEFT, RIGHT }
+	public static void main(String[] args) throws IOException {
+		Dir d = Dir.UP;
+		switch (d) {
+			case @@
+		}
+	}
+}
+=== enum-static |  | UP DOWN values valueOf | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	enum Dir { UP, DOWN, LEFT, RIGHT }
+	public static void main(String[] args) throws IOException {
+		Dir d = Dir.@@
+	}
+}
+=== pattern-matching | isEmpty | isEmpty | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		Object o = "abc";
+		if (o instanceof String str && str.isE@@
+	}
+}
+=== anonymous-class |  | compareTo compare | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		List<Integer> l = new ArrayList<>();
+		Collections.sort(l, new Comparator<Integer>() {
+			@Override public int compare(Integer a, Integer b) { return b.comp@@ }
+		});
+	}
+}
+=== anonymous-class-override |  | compare | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		PriorityQueue<Integer> q = new PriorityQueue<>(new Comparator<Integer>() {
+			comp@@
+		});
+	}
+}
+=== override-tostring | toString | toString | 
+public class Main {
+	int a;
+	toS@@
+}
+=== keyword-statement | while | while | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		int n = 5;
+		whi@@
+	}
+}
+=== keyword-return | return | return | 
+import java.util.*;
+
+public class Main {
+	static int f(int n) {
+		ret@@
+	}
+}
+=== keyword-member | public | public | 
+public class Main {
+	pub@@
+}
+=== import-package |  | java.util | 
+import java.ut@@
+
+public class Main {
+}
+=== import-class |  | ArrayList Arrays ArrayDeque | 
+import java.util.Arr@@;
+
+public class Main {
+}
+=== method-ref | intValue | intValue | 
+import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		List<Integer> l = new ArrayList<>();
+		l.stream().mapToInt(Integer::int@@
+	}
+}
+=== array-length | length | length | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		int[][] grid = new int[3][4];
+		for (int i = 0; i < grid[0].le@@
+	}
+}
+=== missing-semicolon-before |  | add addAll | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		int n = 5
+		List<Integer> a = new ArrayList<>();
+		a.ad@@
+	}
+}
+=== missing-brace-above | nextInt | nextInt | 
+import java.util.*;
+
+public class Main {
+	static void f(int x) {
+		if (x > 0) {
+			x++;
+	}
+
+	public static void main(String[] args) {
+		Scanner sc = new Scanner(System.in);
+		int n = sc.nextI@@
+	}
+}
+=== generic-method-body | compareTo | compareTo | 
+import java.util.*;
+
+public class Main {
+	static <T extends Comparable<T>> T best(List<T> xs) {
+		T r = xs.get(0);
+		for (T x : xs) if (x.com@@
+		return r;
+	}
+}
+=== generic-class-field | set | set | 
+import java.util.*;
+
+class SegTree<T> {
+	private final List<T> tree = new ArrayList<>();
+	int size;
+	void upd(int p, T v) { tree.se@@ }
+}
+=== optional-chain |  | orElse orElseThrow orElseGet | 
+import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		var best = Stream.of(1, 2, 3).filter(x -> x > 1).max(Comparator.naturalOrder()).orE@@
+	}
+}
+=== ternary-expr |  | charAt chars | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		String str = "x";
+		int r = str.isEmpty() ? 0 : str.char@@;
+	}
+}
+=== text-in-string |  |  | List
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		System.out.println("hello Lis@@");
+	}
+}
+=== comment |  |  | of
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		int x = 1; // List.@@
+	}
+}
+=== try-with-resources |  | println print printf | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		try (PrintWriter out = new PrintWriter(System.out)) {
+			out.pri@@
+		}
+	}
+}
+=== system-out | out | out | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		System.o@@
+	}
+}
+=== static-nested-type | Entry | Entry | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		for (Map.En@@
+	}
+}
+=== sysout-template | sysout | sysout | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		syso@@
+	}
+}
+=== fori-template |  | for | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		int n = 3;
+		for@@
+	}
+}
+=== var-decl-name |  | builder | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		StringBuilder @@
+	}
+}
+=== empty-line |  | total xs | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		int total = 0;
+		List<Integer> xs = new ArrayList<>();
+		@@
+	}
+}
+=== assign-expected-type |  | total | 
+import java.io.*;
+import java.util.*;
+
+public class Main {
+	public static void main(String[] args) throws IOException {
+		int total = 0;
+		String name = "";
+		List<Integer> xs = new ArrayList<>();
+		int k = @@
+	}
+}

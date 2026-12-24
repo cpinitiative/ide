@@ -1,0 +1,85 @@
+Continue on another stack when the JavaScript engine's stack runs low.
+
+clang does this with a new thread. In the browser the host switches stacks with
+JavaScript Promise Integration, see worker.js. The constant evaluator, which
+does not check for stack space upstream, does so as well.
+
+--- a/clang/include/clang/Basic/Stack.h
++++ b/clang/include/clang/Basic/Stack.h
+@@ -42,7 +42,7 @@
+   /// is insufficient, calls Diag to emit a diagnostic before calling Fn.
+   inline void runWithSufficientStackSpace(llvm::function_ref<void()> Diag,
+                                           llvm::function_ref<void()> Fn) {
+-#if LLVM_ENABLE_THREADS
++#if LLVM_ENABLE_THREADS || defined(__EMSCRIPTEN__)
+     if (LLVM_UNLIKELY(isStackNearlyExhausted()))
+       runWithSufficientStackSpaceSlow(Diag, Fn);
+     else
+--- a/clang/lib/Basic/Stack.cpp
++++ b/clang/lib/Basic/Stack.cpp
+@@ -22,6 +22,39 @@
+     BottomOfStack = llvm::getStackPointer();
+ }
+ 
++#ifdef __EMSCRIPTEN__
++// Besides the stack in wasm memory, code uses the call stack of the JS engine,
++// which is what runs out: it has 0.5 to 1 MB in a web worker. Its usage cannot
++// be queried, but it is at most about 2.5 times the usage of the wasm stack.
++static constexpr size_t MaxStackUsage = 128 << 10;
++
++// Implemented by the embedder. Calls clang_continue_on_new_stack(Fn) on a new
++// engine stack and returns true, or returns false if the engine has only one.
++extern "C" __attribute__((import_module("env"),
++                          import_name("clang_run_on_new_stack"))) bool
++clang_run_on_new_stack(void *Fn);
++
++extern "C" void clang_continue_on_new_stack(void *Fn) {
++  (*static_cast<llvm::function_ref<void()> *>(Fn))();
++}
++
++bool clang::isStackNearlyExhausted() {
++  return BottomOfStack &&
++         BottomOfStack - llvm::getStackPointer() >= MaxStackUsage;
++}
++
++void clang::runWithSufficientStackSpaceSlow(llvm::function_ref<void()> Diag,
++                                            llvm::function_ref<void()> Fn) {
++  uintptr_t PrevBottom = BottomOfStack;
++  noteBottomOfStack(/*ForceSet=*/true);
++  bool Done = clang_run_on_new_stack(&Fn);
++  BottomOfStack = PrevBottom;
++  if (!Done) {
++    Diag();
++    Fn();
++  }
++}
++#else
+ bool clang::isStackNearlyExhausted() {
+   // We consider 256 KiB to be sufficient for any code that runs between checks
+   // for stack size.
+@@ -56,3 +89,4 @@
+   }, DesiredStackSize);
+   BottomOfStack = PrevBottom;
+ }
++#endif
+--- a/clang/lib/AST/ExprConstant.cpp
++++ b/clang/lib/AST/ExprConstant.cpp
+@@ -53,6 +53,7 @@
+ #include "clang/AST/TypeLoc.h"
+ #include "clang/Basic/Builtins.h"
+ #include "clang/Basic/DiagnosticSema.h"
++#include "clang/Basic/Stack.h"
+ #include "clang/Basic/TargetBuiltins.h"
+ #include "clang/Basic/TargetInfo.h"
+ #include "llvm/ADT/APFixedPoint.h"
+@@ -7111,7 +7112,9 @@
+   }
+ 
+   StmtResult Ret = {Result, ResultSlot};
+-  EvalStmtResult ESR = EvaluateStmt(Ret, Info, Body);
++  EvalStmtResult ESR;
++  runWithSufficientStackSpace(
++      [] {}, [&] { ESR = EvaluateStmt(Ret, Info, Body); });
+   if (ESR == ESR_Succeeded) {
+     if (Callee->getReturnType()->isVoidType())
+       return true;
