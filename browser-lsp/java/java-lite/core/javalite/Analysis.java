@@ -22,7 +22,7 @@ record Analysis(List<Object> diagnostics, List<Symbols.Use> uses, List<Object> o
 		List<Object> outline = new ArrayList<>();
 		if (unit.types != null)
 			for (TypeDeclaration type : unit.types) outline.add(outline(type, document));
-		return new Analysis(diagnostics(unit, document), Symbols.all(unit), outline);
+		return new Analysis(diagnostics(unit, document), Symbols.of(unit).uses(), outline);
 	}
 
 	private static List<Object> diagnostics(CompilationUnitDeclaration unit, TextDocument document) {

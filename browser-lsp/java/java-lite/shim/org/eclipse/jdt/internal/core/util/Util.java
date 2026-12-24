@@ -14,6 +14,14 @@ public final class Util {
 		return string.substring(start, end).split(java.util.regex.Pattern.quote(String.valueOf(divider)), -1);
 	}
 
+	/** Of messages about bugs only. */
+	public static String findLineSeparator(char[] text) {
+		return "\n";
+	}
+
+	public static void log(Throwable error, String message) {
+	}
+
 	public static boolean startsWithIgnoreCase(String[] name, String[] prefix, boolean partialMatch) {
 		int last = prefix.length - 1;
 		if (last >= name.length || !(partialMatch || prefix.length == name.length)) return false;

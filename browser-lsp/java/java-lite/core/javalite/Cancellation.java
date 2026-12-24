@@ -4,9 +4,9 @@ import java.util.function.BooleanSupplier;
 import org.eclipse.core.runtime.OperationCanceledException;
 
 /**
- * Stops the compiler when a request takes too long. Type inference is exponential in the nesting of
- * lambdas, so a few lines can keep it busy for hours. tools/Link.java inserts calls of
- * {@link #check} into the compiler's recursive methods.
+ * Stops the compiler or the formatter when a request takes too long. Type inference is exponential in
+ * the nesting of lambdas, so a few lines can keep it busy for hours. tools/Link.java inserts calls of
+ * {@link #check} into the methods that all their work passes through.
  */
 public final class Cancellation {
 	private static final ThreadLocal<Cancellation> CURRENT = new ThreadLocal<>();

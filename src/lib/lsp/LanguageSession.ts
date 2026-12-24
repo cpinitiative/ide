@@ -1,7 +1,12 @@
 import type * as monaco from 'monaco-editor';
 import * as vscode from 'vscode';
 import { MonacoLanguageClient } from 'monaco-languageclient';
-import { CloseAction, ErrorAction, type Middleware } from 'vscode-languageclient/browser.js';
+import {
+	CloseAction,
+	ErrorAction,
+	ResponseError,
+	type Middleware
+} from 'vscode-languageclient/browser.js';
 import type { Language } from '$lib/types';
 import { connectToWorker, type LspConnection } from './connection';
 import { findObstacle, SERVERS } from './servers';
@@ -171,6 +176,15 @@ export class LanguageSession {
 							this.hasWorked = true;
 							this.showStatus('');
 							next(uri, diagnostics);
+						},
+						// The editor only logs why a new name was refused.
+						provideRenameEdits: async (document, position, newName, token, next) => {
+							try {
+								return await next(document, position, newName, token);
+							} catch (error) {
+								if (error instanceof ResponseError) this.showMessage(error.message);
+								throw error;
+							}
 						}
 					}
 				},
@@ -227,6 +241,18 @@ export class LanguageSession {
 	private documentVersion() {
 		// Undoing an edit brings the old version back.
 		return this.editor.getModel()?.getAlternativeVersionId();
+	}
+
+	/** Next to the cursor, like the editor's own messages. */
+	private showMessage(text: string) {
+		type MessageController = monaco.editor.IEditorContribution & {
+			showMessage: (message: string, position: monaco.IPosition) => void;
+		};
+		const controller = this.editor.getContribution<MessageController>(
+			'editor.contrib.messageController'
+		);
+		const position = this.editor.getPosition();
+		if (position) controller?.showMessage(text, position);
 	}
 
 	private showStatus(text: string) {
