@@ -13,6 +13,7 @@
 	import '@codingame/monaco-vscode-java-default-extension';
 
 	import { baseEditorOptions } from './utils';
+	import { useYjsUndo } from './undo';
 	import type { Language } from '$lib/types';
 	import { mainMonacoState } from './MainMonacoEditor.svelte';
 
@@ -53,6 +54,7 @@
 		);
 
 		let yjsMonacoBinding: MonacoBinding | null = null;
+		let disposeYjsUndo: (() => void) | null = null;
 		if (yjsInfo) {
 			// we set editor above, so we need to untrack it here.
 			// no other effect other than this one should mutate editor.
@@ -63,6 +65,7 @@
 				new Set([tmpEditor]),
 				yjsInfo.awareness
 			);
+			disposeYjsUndo = useYjsUndo(tmpEditor, yjsInfo.text, yjsMonacoBinding);
 		}
 
 		return () => {
@@ -70,6 +73,7 @@
 				throw new Error('Editor should be initialized before disposing');
 			}
 
+			disposeYjsUndo?.();
 			yjsMonacoBinding?.destroy();
 			editor.dispose();
 			editor = null;

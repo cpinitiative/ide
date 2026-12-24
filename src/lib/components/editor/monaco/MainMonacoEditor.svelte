@@ -115,6 +115,7 @@ attached to the promise, so when the promise is cancelled, it logs an error.
 	import '@codingame/monaco-vscode-java-default-extension';
 
 	import { baseEditorOptions, getMonacoWrapperConfig } from './utils';
+	import { useYjsUndo } from './undo';
 	import type { Language } from '$lib/types';
 	import { LanguageSession } from '$lib/lsp/LanguageSession';
 
@@ -135,12 +136,15 @@ attached to the promise, so when the promise is cancelled, it logs an error.
 
 	let editor: monaco.editor.IStandaloneCodeEditor | null = $state.raw(null);
 	let yjsMonacoBinding: MonacoBinding | null = null;
+	let disposeYjsUndo: (() => void) | null = null;
 
 	const disposeYjsMonacoBinding = () => {
 		if (!yjsMonacoBinding) {
 			// It has already been disposed
 			return;
 		}
+		disposeYjsUndo?.();
+		disposeYjsUndo = null;
 		yjsMonacoBinding.destroy();
 		yjsMonacoBinding = null;
 	};
@@ -406,6 +410,7 @@ attached to the promise, so when the promise is cancelled, it logs an error.
 			new Set([editor]),
 			yjsInfo.awareness
 		);
+		disposeYjsUndo = useYjsUndo(editor, yjsInfo.text, yjsMonacoBinding);
 
 		return disposeYjsMonacoBinding;
 	});
