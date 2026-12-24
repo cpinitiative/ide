@@ -9,9 +9,8 @@
 	import { huacatPink } from './huacat-theme';
 	import type { EditorProps } from '../RealtimeEditor.svelte';
 	import { vim } from '@replit/codemirror-vim';
-	import * as Y from 'yjs';
 	import { yCollab } from 'y-codemirror.next';
-	import { EditorState, type Extension } from '@codemirror/state';
+	import { EditorState, Transaction, type Extension } from '@codemirror/state';
 	import { indentUnit } from '@codemirror/language';
 	import { indentWithTab } from '@codemirror/commands';
 
@@ -66,10 +65,17 @@
     // TODO: this causes an unnecessary initial rerender, since yjsInfo
     // goes from undefined -> defined
 		if (yjsInfo) {
-			const undoManager = new Y.UndoManager(yjsInfo.text);
-			yCollabPlugins = yCollab(yjsInfo.text, yjsInfo.awareness, {
-				undoManager
-			}) as Extension[];
+			const { text, awareness } = yjsInfo;
+			yCollabPlugins = yCollab(text, awareness, { undoManager: false }) as Extension[];
+			// Undo is CodeMirror's own, from basicSetup. It keeps its hands off changes marked like this,
+			// and those that Yjs has already are the ones of collaborators.
+			yCollabPlugins.push(
+				EditorState.transactionExtender.of(({ startState, newDoc }) =>
+					startState.doc.toString() !== text.toString() && newDoc.toString() === text.toString()
+						? { annotations: Transaction.addToHistory.of(false) }
+						: null
+				)
+			);
 		}
 		extensions.push(...yCollabPlugins);
 
