@@ -21,8 +21,8 @@ export const submitToJudge = async (
 			file_io_name: fileIOName || ''
 		}
 	};
-	if (JSON.stringify(payload).length > 5_500_000) {
-		// AWS lambda has a 6MB request limit
+	if (new Blob([JSON.stringify(payload)]).size > 2_000_000) {
+		// The judge refuses requests over 2 MiB
 		const resp = await fetch(`${PUBLIC_JUDGE_URL}/large-input`, {
 			method: 'POST'
 		});
