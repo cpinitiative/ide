@@ -6,7 +6,7 @@ import {
 	type Message,
 	type MessageReader,
 	type MessageWriter
-} from 'vscode-languageclient/browser.js';
+} from 'vscode-languageclient/browser';
 
 /** A live connection to a language server. */
 export type LspConnection = {

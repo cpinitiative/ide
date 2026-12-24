@@ -1,12 +1,12 @@
 import type * as monaco from 'monaco-editor';
 import * as vscode from 'vscode';
-import { MonacoLanguageClient } from 'monaco-languageclient';
 import {
 	CloseAction,
 	ErrorAction,
+	LanguageClient,
 	ResponseError,
 	type Middleware
-} from 'vscode-languageclient/browser.js';
+} from 'vscode-languageclient/browser';
 import type { Language } from '$lib/types';
 import { connectToWorker, type LspConnection } from './connection';
 import { findObstacle, SERVERS } from './servers';
@@ -23,12 +23,12 @@ const MAX_RETRY_DELAY_MS = 5 * 60 * 1000;
 const MAX_CRASH_DELAY_MS = 30 * 1000;
 
 // Shared by all clients. By default each client creates its own while shutting down, which logs errors.
-let outputChannel: vscode.OutputChannel | undefined;
+let outputChannel: vscode.LogOutputChannel | undefined;
 
 type RunningServer = {
 	abort: AbortController;
 	connection?: LspConnection;
-	client?: MonacoLanguageClient;
+	client?: LanguageClient;
 };
 
 /**
@@ -137,7 +137,7 @@ export class LanguageSession {
 
 	private async start() {
 		if (this.running || this.isDisposed || Date.now() < this.retryAt) return;
-		if (this.crashedVersion === this.documentVersion()) return;
+		if (this.crashedVersion !== undefined && this.crashedVersion === this.documentVersion()) return;
 
 		const abort = new AbortController();
 		const running: RunningServer = { abort };
@@ -160,10 +160,14 @@ export class LanguageSession {
 			running.connection = connection;
 			connection.onLost((reason) => this.onFailure(running, reason));
 
-			running.client = new MonacoLanguageClient({
-				name: `${this.language} language client`,
-				clientOptions: {
-					outputChannel: (outputChannel ??= vscode.window.createOutputChannel('Language Server')),
+			running.client = new LanguageClient(
+				this.language,
+				`${this.language} language client`,
+				async () => ({ reader: connection.reader, writer: connection.writer }),
+				{
+					outputChannel: (outputChannel ??= vscode.window.createOutputChannel('Language Server', {
+						log: true
+					})),
 					documentSelector: [this.language === 'py' ? 'python' : this.language],
 					errorHandler: {
 						error: () => ({ action: ErrorAction.Continue }),
@@ -187,9 +191,8 @@ export class LanguageSession {
 							}
 						}
 					}
-				},
-				messageTransports: { reader: connection.reader, writer: connection.writer }
-			});
+				}
+			);
 			this.showStatus('$(loading~spin) Starting IntelliSense');
 			// The first analysis takes a moment. Its diagnostics hide the status.
 			await running.client.start();

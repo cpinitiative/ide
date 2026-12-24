@@ -31,6 +31,8 @@ export default ts.config(
 			parserOptions: {
 				parser: ts.parser
 			}
-		}
+		},
+		// `npm run check` already lists Svelte's warnings
+		rules: { 'svelte/valid-compile': ['error', { ignoreWarnings: true }] }
 	}
 );

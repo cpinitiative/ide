@@ -102,7 +102,7 @@
 				transition:fade={{ duration: 150 }}
 			></div>
 			<div
-				class="inline-block w-full transform overflow-hidden text-left shadow-xl transition-all sm:my-8 sm:max-w-2xl md:rounded-lg bg-[var(--color-bg-primary)] text-[var(--color-text-primary)]"
+				class="relative inline-block w-full overflow-hidden text-left shadow-xl transition-all sm:my-8 sm:max-w-2xl md:rounded-lg bg-[var(--color-bg-primary)] text-[var(--color-text-primary)]"
 				use:melt={$content}
 				transition:fade={{ duration: 150 }}
 			>

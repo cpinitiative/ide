@@ -123,12 +123,15 @@
 		// Used to compute the cursor color
 		provider.awareness.setLocalStateField('firebaseUserID', userId);
 
-		// Bind Yjs to the editor model
+		// Bind Yjs to the editor model, but only once the text is here. Otherwise undoing in vim mode
+		// would take back its arrival.
 		const monacoText = ydocument.getText('monaco');
-		yjsInfo = {
-			text: monacoText,
-			awareness: provider.awareness
-		};
+		provider.once('sync', () => {
+			yjsInfo = {
+				text: monacoText,
+				awareness: provider.awareness
+			};
+		});
 
 		// add custom color for every selector
 		provider.awareness.on(
@@ -177,7 +180,7 @@
 		return editor?.getValue();
 	};
 
-	let isSynced = $derived(connectionStatus !== 'connecting');
+	let isSynced = $derived(yjsInfo !== undefined && connectionStatus !== 'connecting');
 
 	export function focus() {
 		editor?.focus();

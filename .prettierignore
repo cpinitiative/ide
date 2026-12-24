@@ -3,6 +3,9 @@ package-lock.json
 pnpm-lock.yaml
 yarn.lock
 
+# Copies of files from VS Code extensions
+/src/lib/components/editor/monaco/extensions/*/
+
 # Built language servers, see browser-lsp/README.md
 /static/lsp
 /browser-lsp/*/.cache
