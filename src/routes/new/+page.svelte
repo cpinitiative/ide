@@ -161,9 +161,9 @@
 			<button
 				type="submit"
 				class="rounded-md bg-[var(--color-primary)] px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[var(--color-primary-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-				disabled={creating}
+				disabled={creating || !userID}
 			>
-				{creating ? 'Creating...' : 'Create File'}
+				{creating ? 'Creating...' : !userID ? 'Signing in...' : 'Create File'}
 			</button>
 			<a
 				href="/"
