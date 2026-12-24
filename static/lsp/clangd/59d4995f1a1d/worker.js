@@ -56,7 +56,7 @@ const SAVE_DELAY_MS = 5000;
 const STORAGE_TIMEOUT_MS = 2000;
 
 /** Size of the unpacked files, filled in by package.sh. */
-const TOTAL_BYTES = 52512930;
+const TOTAL_BYTES = 44695036;
 let loadedBytes = 0;
 
 const REQUEST_CANCELLED = -32800;
@@ -98,26 +98,15 @@ self.onmessage = async ({ data }) => {
 };
 
 /**
- * Downloads a gzipped file; resolves to a response with its unpacked contents.
+ * Downloads a file that the browser unpacks, because the server announces it with
+ * 'Content-Encoding: br'. Few browsers have a DecompressionStream for that.
  *
- * We gzip the files ourselves, so that the download size does not depend on the web server. The
- * server should still announce the wasm file with 'Content-Type: application/wasm' and
- * 'Content-Encoding: gzip'. Then the browser unpacks it, and can keep the compiled code for the
- * next visit, which it only does if compileStreaming() gets the response of a fetch.
+ * The response of the fetch must reach compileStreaming() as it is, or Chromium would not keep the
+ * compiled code for the next visit.
  */
 async function fetchFile(url) {
-	let response = await fetch(url);
+	const response = await fetch(url);
 	if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-	const reader = response.clone().body.getReader();
-	const { value: start } = await reader.read();
-	reader.cancel();
-	const isPacked = start[0] === 0x1f && start[1] === 0x8b;
-	if (isPacked || response.headers.get('content-type') !== 'application/wasm') {
-		response = new Response(
-			isPacked ? response.body.pipeThrough(new DecompressionStream('gzip')) : response.body,
-			{ headers: { 'content-type': 'application/wasm' } }
-		);
-	}
 	const count = new WritableStream({
 		write(chunk) {
 			loadedBytes += chunk.byteLength;
@@ -184,8 +173,8 @@ async function load(baseUrl) {
 	base = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
 	const preamble = orTimeout(loadPreamble());
 	const createClangd = import(/* @vite-ignore */ base + 'clangd.js');
-	const archive = fetchFile(base + 'headers.bin.gzip').then((response) => response.arrayBuffer());
-	const module = await WebAssembly.compileStreaming(fetchFile(base + 'clangd.wasm.gzip'));
+	const archive = fetchFile(base + 'headers.bin.br').then((response) => response.arrayBuffer());
+	const module = await WebAssembly.compileStreaming(fetchFile(base + 'clangd.wasm.br'));
 	const { default: createRuntime } = await createClangd;
 	let exports;
 	let instantiationFailed;

@@ -27,30 +27,20 @@ async function restart(flags = DEFAULT_FLAGS) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const messages = (diagnostics) => diagnostics.map(({ message }) => message);
 
-for (const [how, baseUrl] of [
-	['unpacks the wasm file', '/'],
-	['does not', '/plain/']
-]) {
-	test(`reports progress, then ready, if the browser ${how}`, async () => {
-		const events = [];
-		const started = client.start(DEFAULT_FLAGS, baseUrl);
-		const { onControl } = client;
-		client.onControl = (data) => (events.push(data), onControl(data));
-		await started;
-		assert.equal(events.at(-1).type, 'ready');
-		const progress = events.slice(0, -1);
-		assert.ok(progress.length > 0 && progress.every(({ type }) => type === 'progress'));
-		assert.equal(progress.at(-1).loaded, progress.at(-1).total);
-	});
-}
+test('reports progress, then ready', async () => {
+	const events = [];
+	const started = client.start();
+	const { onControl } = client;
+	client.onControl = (data) => (events.push(data), onControl(data));
+	await started;
+	assert.equal(events.at(-1).type, 'ready');
+	const progress = events.slice(0, -1);
+	assert.ok(progress.length > 0 && progress.every(({ type }) => type === 'progress'));
+	assert.equal(progress.at(-1).loaded, progress.at(-1).total);
+});
 
 test('reports an error if the download breaks off', async () => {
-	await client.page.route('**/headers.bin.gzip', async (route) => {
-		const response = await route.fetch();
-		await route.fulfill({ response, body: (await response.body()).subarray(0, 1e6) });
-	});
-	assert.equal((await client.start()).type, 'error');
-	await client.page.unroute('**/headers.bin.gzip');
+	assert.equal((await client.start(DEFAULT_FLAGS, '/broken/')).type, 'error');
 });
 
 test('reports an error if its files are missing', async () => {
@@ -86,6 +76,20 @@ test('survives compiler options that make clang write files', async () => {
 	assert.deepEqual(messages(await client.open('#include <vector>\nstd::vector<int> v = x;\n')), [
 		"Use of undeclared identifier 'x'"
 	]);
+});
+
+test('survives code and options that need what server/Unused.cpp leaves out', async () => {
+	const programs = {
+		'-std=c++23': 'const char *s = "\\N{DIGIT ONE}";\n',
+		'-fms-extensions': 'int main() { __asm { nop } __asm nop\n }\n',
+		'-fexperimental-new-constant-interpreter': 'static_assert(1 + 1 == 2);\n',
+		'-fprofile-use=x -fapinotes': 'int main() {}\n',
+		'--target=aarch64-linux-gnu': 'int main() {}\n'
+	};
+	for (const [flags, code] of Object.entries(programs)) {
+		await restart(flags);
+		await client.open(code);
+	}
 });
 
 test('merges bursts of edits and publishes diagnostics once, after a pause', async () => {

@@ -3,11 +3,13 @@
 
 set(TIDY ${LLVM_MAIN_SRC_DIR}/../clang-tools-extra/clang-tidy)
 set(CLANGD ${LLVM_MAIN_SRC_DIR}/../clang-tools-extra/clangd)
+set(CLANG ${LLVM_MAIN_SRC_DIR}/../clang)
 
 add_executable(clangd-wasm
   main.cpp
   PreambleArchive.cpp
   TidyModule.cpp
+  Unused.cpp
   ${TIDY}/bugprone/IntegerDivisionCheck.cpp
   ${TIDY}/bugprone/SizeofExpressionCheck.cpp
   ${TIDY}/bugprone/SuspiciousMissingCommaCheck.cpp
@@ -25,9 +27,11 @@ set_target_properties(clangd-wasm PROPERTIES SUFFIX .js
 
 target_include_directories(clangd-wasm PRIVATE
   ${CLANGD} ${CLANGD}/../include-cleaner/include ${TIDY}/..
-  ${LLVM_MAIN_SRC_DIR}/../clang/include ${LLVM_BINARY_DIR}/tools/clang/include
+  ${CLANG}/include ${LLVM_BINARY_DIR}/tools/clang/include
   ${LLVM_BINARY_DIR}/tools/clang/tools/extra/clangd
-  ${LLVM_BINARY_DIR}/tools/clang/tools/extra/clang-tidy)
+  ${LLVM_BINARY_DIR}/tools/clang/tools/extra/clang-tidy
+  # For Unused.cpp.
+  ${CLANG}/lib/AST ${CLANG}/lib/Basic ${CLANG}/lib/Driver)
 
 target_link_libraries(clangd-wasm PRIVATE
   clangDaemon clangdSupport clangTidy clangTidyUtils clangIncludeCleaner
@@ -39,6 +43,11 @@ target_link_libraries(clangd-wasm PRIVATE
 set(CLANGD_WASM_LINK_FLAGS "" CACHE STRING "Extra emcc link flags")
 separate_arguments(EXTRA_FLAGS UNIX_COMMAND "${CLANGD_WASM_LINK_FLAGS}")
 target_link_options(clangd-wasm PRIVATE
+  # Unused.cpp replaces functions of the libraries, which are linked after it.
+  -Wl,--allow-multiple-definition
+  # Optimize a second time, harder: 1% smaller and 2% faster. Linking with -O3
+  # would rename the exports that worker.js uses.
+  -sBINARYEN_EXTRA_PASSES=-O3
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node
   # All input comes from clangd's virtual file system, see main.cpp.
   -sFILESYSTEM=0

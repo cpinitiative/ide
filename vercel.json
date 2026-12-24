@@ -6,11 +6,12 @@
 			"headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
 		},
 		{
-			"source": "/lsp/clangd/:version/clangd.wasm.gzip",
-			"headers": [
-				{ "key": "Content-Type", "value": "application/wasm" },
-				{ "key": "Content-Encoding", "value": "gzip" }
-			]
+			"source": "/lsp/(.*).br",
+			"headers": [{ "key": "Content-Encoding", "value": "br" }]
+		},
+		{
+			"source": "/lsp/(.*).wasm.br",
+			"headers": [{ "key": "Content-Type", "value": "application/wasm" }]
 		}
 	]
 }

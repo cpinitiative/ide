@@ -4,7 +4,7 @@ Completion, diagnostics, hover and so on come from a language server for each la
 
 | Language | Directory                       | Server                                                            | Download | Memory        |
 | -------- | ------------------------------- | ----------------------------------------------------------------- | -------- | ------------- |
-| C++      | [`clangd/`](clangd/README.md)   | clangd, compiled to WebAssembly                                   | 14 MB    | 300 to 400 MB |
+| C++      | [`clangd/`](clangd/README.md)   | clangd, compiled to WebAssembly                                   | 8 MB     | 300 to 400 MB |
 | Java     | [`java/`](java/README.md)       | Eclipse JDT with a thin server around it, compiled to WebAssembly | 4 MB     | 100 MB        |
 | Python   | [`pyright/`](pyright/README.md) | pyright                                                           | 1 MB     | 100 to 150 MB |
 
@@ -42,19 +42,19 @@ Workers must not need cross-origin isolation, which would break signing in with 
 
 See the README of each server. The build scripts replace the directory in `static/lsp/<name>/` with one that is named after a hash of the new files, and put that hash into `version.json`, which is where the IDE gets it from. Commit both.
 
-Browsers may keep these files forever (see `vercel.json`), so never change a file without changing its directory's name. `vercel.json` also declares `clangd.wasm.gzip` to be compressed WebAssembly, which lets browsers save the compiled code. The other `*.gzip` files must not get such headers, because the workers unpack them.
+Browsers may keep these files forever (see `vercel.json`), so never change a file without changing its directory's name. `vercel.json` also declares all `*.br` files to be compressed with Brotli, so the browser unpacks them, and `*.wasm.br` to be WebAssembly, which lets browsers save the compiled code. The `*.gzip` files must not get such headers, because the workers unpack them.
 
 ## Checking a deployment
 
-C++ depends on how the web server treats `clangd.wasm.gzip`. Vercel does what `vercel.json` says. After changing that file, check on a preview deployment that a C++ program shows errors, and that the file arrives unchanged:
+C++ depends on how the web server treats `*.br` files. Vercel does what `vercel.json` says. After changing that file, check on a preview deployment that a C++ program shows errors, and that the file arrives unchanged:
 
 ```sh
-file=lsp/clangd/$(jq -r .version browser-lsp/clangd/version.json)/clangd.wasm.gzip
-curl -fsS -D - -o /tmp/clangd.wasm.gzip -H 'Accept-Encoding: gzip, br' "https://<host>/$file"
-cmp /tmp/clangd.wasm.gzip "static/$file"
+file=lsp/clangd/$(jq -r .version browser-lsp/clangd/version.json)/clangd.wasm.br
+curl -fsS -D - -o /tmp/clangd.wasm.br -H 'Accept-Encoding: gzip, br' "https://<host>/$file"
+cmp /tmp/clangd.wasm.br "static/$file"
 ```
 
-`cmp` must print nothing, and the headers must include `content-type: application/wasm`, `content-encoding: gzip` and the `cache-control` from `vercel.json`. Don't try this out in production: browsers keep the files for a year, also with wrong headers.
+`cmp` must print nothing, and the headers must include `content-type: application/wasm`, `content-encoding: br` and the `cache-control` from `vercel.json`. Don't try this out in production: browsers keep the files for a year, also with wrong headers.
 
 ## Licenses
 

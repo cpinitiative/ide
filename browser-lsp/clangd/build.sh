@@ -70,7 +70,9 @@ ninja -C "$work/native" -j "$JOBS" \
   llvm-min-tblgen llvm-tblgen clang-tblgen clang-tidy-confusable-chars-gen
 
 # Compared with this, -Os is 16% smaller to download but 10-15% slower, and
-# ThinLTO is 14% larger and not faster.
+# ThinLTO is 14% larger and not faster. -Oz for only clangd itself, the driver,
+# the formatter and other code that takes little time is 5% smaller but 1-2%
+# slower.
 optimize="-O2 -DNDEBUG"
 "$work/emscripten/emscripten/emcmake" cmake -S "$src/llvm" -B "$work/wasm" "${common[@]}" \
   -DCMAKE_C_FLAGS_RELEASE="$optimize" -DCMAKE_CXX_FLAGS_RELEASE="$optimize" \

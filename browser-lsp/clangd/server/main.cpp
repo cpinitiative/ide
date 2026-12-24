@@ -219,6 +219,9 @@ void clangd_start() {
   clang::noteBottomOfStack();
   // Needed by the driver to look up the target; there are no code generators.
   llvm::InitializeAllTargetInfos();
+  // Some options make the driver print. Without a file system, fstat() does not
+  // say how large the buffer should be, and it would be of a random size.
+  llvm::outs().SetUnbuffered();
 
   TheSession = new Session();
   PreambleStore::Instance = &preambleArchive();
