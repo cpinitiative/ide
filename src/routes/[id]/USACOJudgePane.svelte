@@ -29,7 +29,7 @@
 
 		errorMessage = null;
 		judgeState.isRunning = true;
-		let source = new SSE('https://thecodingwizard--usaco-judge-fastapi-app.modal.run/judge', {
+		let source = new SSE('https://cpinitiative-claude--usaco-judge-fastapi-app.modal.run/judge', {
 			headers: {
 				'Content-Type': 'application/json'
 			},
