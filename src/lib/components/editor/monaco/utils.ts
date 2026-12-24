@@ -35,7 +35,14 @@ export const getMonacoWrapperConfig = (
 					'editor.lightbulb.enabled': 'On',
 					'editor.wordBasedSuggestions': 'off',
 					'editor.experimental.asyncTokenization': true,
-					'editor.minimap.enabled': false
+					'editor.minimap.enabled': false,
+					// VSCodeVim's own undo would take back the edits of collaborators too. See undo.ts.
+					// Escape makes it forget the count, or the next `.` would use it.
+					'vim.normalModeKeyBindingsNonRecursive': [
+						{ before: ['u'], commands: ['undo', 'extension.vim_escape'], silent: true },
+						{ before: ['U'], commands: ['undo', 'extension.vim_escape'], silent: true },
+						{ before: ['<C-r>'], commands: ['redo', 'extension.vim_escape'], silent: true }
+					]
 				})
 			}
 		},
