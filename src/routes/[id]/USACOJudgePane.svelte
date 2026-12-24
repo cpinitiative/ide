@@ -48,7 +48,7 @@
 		source.onerror = (e: any) => {
 			console.error(e);
 			if (e.responseCode) {
-				errorMessage = `Status code ${e.responseCode}: ${e.data}`;
+				errorMessage = `Status code ${e.responseCode}: ${getDetail(e.data)}`;
 			} else {
 				errorMessage = `Internal error: ${e.data}`;
 			}
@@ -73,6 +73,15 @@
 			}
 			judgeState.executeResult.test_cases[data.test_case] = data;
 		});
+	}
+
+	// The judge says in JSON why it refuses a submission. Errors from Modal itself are plain text.
+	function getDetail(body: string): string {
+		try {
+			return JSON.parse(body).detail;
+		} catch {
+			return body;
+		}
 	}
 
 	function onRunSamples() {

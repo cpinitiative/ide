@@ -94,11 +94,15 @@
 			<p class="px-4 text-red-500">Error: {errorMessage}</p>
 		{/if}
 		{#if results}
+			{@const mistake = results.find((result) => result?.message)}
 			<div class="flex flex-wrap justify-center px-4 text-center">
 				{#each results as result, index}
 					{@render TestCase(result)}
 				{/each}
 			</div>
+			{#if mistake}
+				<p class="p-4 text-sm text-red-500">Test {mistake.test_case + 1}: {mistake.message}</p>
+			{/if}
 		{/if}
 	</div>
 	<button
