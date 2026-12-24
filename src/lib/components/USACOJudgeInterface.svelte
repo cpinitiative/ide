@@ -22,13 +22,21 @@
 		errorMessage: string | null;
 	} = $props();
 
-	// https://github.com/cpinitiative/usaco-guide/blob/30f7eca4b8eee693694a801498aaf1bfd9cbb5d0/src/components/markdown/ProblemsList/ProblemsListItem.tsx#L92
+	// The same as getContestURL in USACO Guide.
 	function getUSACOContestURL(contest: string): string {
-		const parts = contest.split(' ');
-		parts[0] = parts[0].substring(2);
-		if (parts[1] === 'US') parts[1] = 'open';
-		else parts[1] = parts[1].toLowerCase().substring(0, 3);
-		return `http://www.usaco.org/index.php?page=${parts[1]}${parts[0]}results`;
+		const [year, name] = contest.split(' ');
+		const season = year.substring(2);
+		let page;
+		if (+year < 2026) {
+			const month = name === 'US' ? 'open' : name.toLowerCase().substring(0, 3);
+			page = `${month}${season}results`; // dec24results
+		} else if (name === 'US') {
+			page = `season${season}open`;
+		} else {
+			const number = ['First', 'Second', 'Third'].indexOf(name) + 1;
+			page = `season${season}contest${number}results`;
+		}
+		return `http://www.usaco.org/index.php?page=${page}`;
 	}
 
 	const submitButtonLoadingClasses =
