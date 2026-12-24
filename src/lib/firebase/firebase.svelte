@@ -4,6 +4,7 @@
 	import { connectDatabaseEmulator, getDatabase } from 'firebase/database';
 	import {
 		connectAuthEmulator,
+		getAdditionalUserInfo,
 		getAuth,
 		GithubAuthProvider,
 		GoogleAuthProvider,
@@ -14,7 +15,8 @@
 		updateProfile,
 		type AuthCredential,
 		type AuthProvider,
-		type User
+		type User,
+		type UserCredential
 	} from 'firebase/auth';
 	import animals from './animals';
 	import { getContext, onMount } from 'svelte';
@@ -67,6 +69,40 @@
 		authState.providerIds = user ? user.providerData.map((p) => p.providerId) : [];
 	};
 
+	const isAnonymousPlaceholderName = (name: string | null | undefined) =>
+		!!name && name.startsWith('Anonymous ') && animals.includes(name.slice('Anonymous '.length));
+
+	const getProviderDisplayName = (result: UserCredential, providerId: string): string | null => {
+		if (providerId === GithubAuthProvider.PROVIDER_ID) {
+			const additionalInfo = getAdditionalUserInfo(result);
+			const profileLogin =
+				typeof additionalInfo?.profile?.login === 'string'
+					? additionalInfo.profile.login.trim()
+					: '';
+			const username = additionalInfo?.username?.trim() || profileLogin;
+			if (username) return username;
+		}
+		const providerDisplayName =
+			result.user.providerData.find((p) => p.providerId === providerId)?.displayName ||
+			result.user.providerData[0]?.displayName ||
+			null;
+		return providerDisplayName?.trim() || null;
+	};
+
+	const applyProviderDisplayName = async (
+		result: UserCredential,
+		providerId: string,
+		force: boolean
+	) => {
+		if (!force && result.user.displayName && !isAnonymousPlaceholderName(result.user.displayName)) {
+			return;
+		}
+		const newName = getProviderDisplayName(result, providerId);
+		if (newName && newName !== result.user.displayName) {
+			await updateProfile(result.user, { displayName: newName });
+		}
+	};
+
 	/**
 	 * Opens a popup to sign in with an OAuth provider, linking the anonymous user
 	 * or switching accounts after user confirmation if already in use.
@@ -104,18 +140,18 @@
 		if (PUBLIC_USE_FIREBASE_EMULATORS === 'true') {
 			// Note: for some reason firebase emulator does not work with `linkWithPopup`
 			// so we're just going to always sign up with popup instead.
-			signInWithPopup(auth, provider).catch(handleSignInError);
+			signInWithPopup(auth, provider)
+				.then(async (result) => {
+					await applyProviderDisplayName(result, provider.providerId, false);
+					syncAuthState(result.user);
+				})
+				.catch(handleSignInError);
 		} else {
 			const wasAnonymous = authState.firebaseUser.isAnonymous;
 			linkWithPopup(authState.firebaseUser, provider)
 				.then(async (result) => {
 					// linked successfully
-					if (wasAnonymous) {
-						const newName = result.user.providerData[0]?.displayName;
-						if (newName) {
-							await updateProfile(result.user, { displayName: newName }); // update displayName in case it changed
-						}
-					}
+					await applyProviderDisplayName(result, provider.providerId, wasAnonymous);
 					syncAuthState(result.user);
 				})
 				.catch((error) => {
@@ -127,7 +163,12 @@
 								if (!credential) {
 									throw new Error('No credential found in error');
 								}
-								signInWithCredential(auth, credential).catch(handleSignInError);
+								signInWithCredential(auth, credential)
+									.then(async (result) => {
+										await applyProviderDisplayName(result, provider.providerId, false);
+										syncAuthState(result.user);
+									})
+									.catch(handleSignInError);
 							}
 						});
 					} else {
