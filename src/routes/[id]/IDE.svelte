@@ -344,7 +344,7 @@
 		<TabbedPane
 			tabs={{
 				input: 'Input',
-				...(fileData.settings.problem ? { judge: 'USACO Judge' } : {})
+				...(fileData.settings.problem ? { judge: 'Judge' } : {})
 			}}
 			bind:activeTab={inputPaneTab}
 			theme={userData.theme}

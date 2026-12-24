@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { JudgeTestCaseResponse, ProblemData } from '$lib/types';
 	import { PlayIcon } from 'lucide-svelte';
+	import { isCSES } from '$lib/problems';
 	import LoadingIndicator from './LoadingIndicator.svelte';
 	import { getUserData } from '$lib/firebase/firebase.svelte';
 
@@ -52,7 +53,9 @@
 		<div class="p-4">
 			<p class="text-lg font-bold text-[var(--color-text-primary)]">
 				<a
-					href={getUSACOContestURL(problem.source || '')}
+					href={isCSES(problem)
+						? 'https://cses.fi/problemset/'
+						: getUSACOContestURL(problem.source || '')}
 					class="text-[var(--color-link)]"
 					target="_blank"
 					rel="noreferrer"
