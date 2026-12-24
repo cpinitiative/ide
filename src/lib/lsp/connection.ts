@@ -8,14 +8,12 @@ import {
 	type MessageWriter
 } from 'vscode-languageclient/browser.js';
 
-/**
- * A live connection to a language server, wherever that server runs.
- */
+/** A live connection to a language server. */
 export type LspConnection = {
 	reader: MessageReader;
 	writer: MessageWriter;
 	/**
-	 * Called at most once, and only if the server goes away by itself (crash, socket closed).
+	 * Called at most once, and only if the server goes away by itself.
 	 */
 	onLost: (callback: (reason: string) => void) => void;
 	/** Tear down the transport (which stops the server) without notifying anyone. */
@@ -164,28 +162,4 @@ export const connectToWorker = (
 			} else if (data.type === 'error' || data.type === 'fatal') fail(data.message);
 		};
 		worker.postMessage({ type: 'init', baseUrl: new URL('.', url).href, ...init });
-	});
-
-/**
- * Connect to a language server over a websocket. Each frame is one JSON-RPC message.
- */
-export const connectToWebSocket = (url: string, signal: AbortSignal): Promise<LspConnection> =>
-	new Promise((resolve, reject) => {
-		const socket = new WebSocket(url);
-		const { connection, receive, lose } = createConnection(
-			(message) => socket.send(JSON.stringify(message)),
-			() => socket.close()
-		);
-
-		signal.addEventListener('abort', () => {
-			connection.close();
-			reject(signal.reason);
-		});
-		socket.onopen = () => resolve(connection);
-		socket.onmessage = ({ data }) => receive(JSON.parse(data));
-		socket.onclose = ({ code, reason }) => {
-			const message = `Websocket closed (${code}${reason ? `: ${reason}` : ''})`;
-			lose(message);
-			reject(new Error(message));
-		};
 	});

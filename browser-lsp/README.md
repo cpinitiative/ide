@@ -12,30 +12,17 @@ The first C++ program takes several seconds, most of them for parsing `<bits/std
 
 - Each directory here has the sources, build script and tests of one server, and a `version.json`.
 - `static/lsp/<name>/<version>/` has the files that are built from it and served as they are. They are committed, so building and deploying the IDE doesn't need any of the compilers.
-- `src/lib/lsp/` is the IDE's side: which server to use (`backends.ts`), talking to it (`connection.ts`), and starting, stopping and restarting it (`LanguageSession.ts`).
+- `src/lib/lsp/` is the IDE's side: what each server needs (`servers.ts`), talking to it (`connection.ts`), and starting, stopping and restarting it (`LanguageSession.ts`).
 
 The editor doesn't wait for a language server. Typing, highlighting and collaboration work before it is there and without it.
 
-## The remote server
+## Who doesn't get them
 
-Where a server can't run in the browser, the IDE connects to the same kind of server on Modal ([ide-lsp-modal](https://github.com/cpinitiative/ide-lsp-modal)). It passes the reason in the URL, and the server logs it with each session:
+There is no server to fall back to. The status bar says why there is no IntelliSense, and the rest of the editor works as usual.
 
-- `disabled`: the language is not in `PUBLIC_BROWSER_LSP_LANGUAGES`.
-- `unsupported`, `low-memory`, `save-data`: the browser is too old, the device has too little memory, or the user asked for less traffic.
-- `failed`: it didn't start or didn't work, twice.
-- `forced`: see [Debugging](#debugging).
-
-What would be lost without it:
-
-- Java in older browsers. It needs the newest ones (Chrome 137, Firefox 131, Safari 18.4), and about one in seven desktop browsers worldwide is older (caniuse data of 2026, not our users). Count the `unsupported` sessions of `jdtls` before removing it.
-- Renaming and formatting in Java, and some quick fixes such as "Create class". Only the remote server has them, so they are already missing where Java runs in the browser.
-
-## Configuration
-
-In `.env`:
-
-- `PUBLIC_BROWSER_LSP_LANGUAGES`: remove a language from this list to use the remote server for it.
-- `PUBLIC_LSP_SERVER`: the remote server. If this is empty there is none, and users who would need it see "IntelliSense is not available in this browser" in the status bar.
+- Older browsers. C++ and Python need Chrome 94, Firefox 114 or Safari 16.4, which leaves out under 1% of desktop browsers worldwide. Java needs Chrome 137, Firefox 131 or Safari 18.4, which leaves out about 14% (caniuse data of 2026, not our users).
+- Devices that report less than 4 GB of memory for C++, or 2 GB for Java and Python. Only Chromium reports this.
+- Phones, which get another editor (CodeMirror). iPads normally identify as a Mac, and get the language servers.
 
 ## What a worker has to do
 
@@ -59,7 +46,7 @@ Browsers may keep these files forever (see `vercel.json`), so never change a fil
 
 ## Checking a deployment
 
-C++ depends on how the web server treats `clangd.wasm.gzip`, and we don't know for certain what Vercel does with the headers in `vercel.json`. So before the first deployment to production, and after changing them, open a preview deployment with a C++ program. The console must say `Connected to LSP (browser).` Then check that the file arrives unchanged:
+C++ depends on how the web server treats `clangd.wasm.gzip`. Vercel does what `vercel.json` says. After changing that file, check on a preview deployment that a C++ program shows errors, and that the file arrives unchanged:
 
 ```sh
 file=lsp/clangd/$(jq -r .version browser-lsp/clangd/version.json)/clangd.wasm.gzip
@@ -67,13 +54,7 @@ curl -fsS -D - -o /tmp/clangd.wasm.gzip -H 'Accept-Encoding: gzip, br' "https://
 cmp /tmp/clangd.wasm.gzip "static/$file"
 ```
 
-`cmp` must print nothing, and the headers must include `content-type: application/wasm`, `content-encoding: gzip` and the `cache-control` from `vercel.json`.
-
-If C++ doesn't start, remove the rule for `clangd.wasm.gzip` from `vercel.json`. The worker then unpacks the file itself, and only the browser's copy of the compiled code is lost, so that later visits take longer. Don't try this out in production: browsers keep the files for a year, also with wrong headers.
-
-## Debugging
-
-`localStorage.lspBackend = 'browser'`, `'remote'` or `'off'` forces a choice. The console says which one is connected.
+`cmp` must print nothing, and the headers must include `content-type: application/wasm`, `content-encoding: gzip` and the `cache-control` from `vercel.json`. Don't try this out in production: browsers keep the files for a year, also with wrong headers.
 
 ## Licenses
 

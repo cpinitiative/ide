@@ -3,7 +3,7 @@ import clangd from '../../../browser-lsp/clangd/version.json';
 import java from '../../../browser-lsp/java/version.json';
 import pyright from '../../../browser-lsp/pyright/version.json';
 
-type BrowserServer = {
+type Server = {
 	workerUrl: string;
 	/**
 	 * Compared with navigator.deviceMemory, which is rounded to a power of two, so a "4 GB" laptop
@@ -15,10 +15,10 @@ type BrowserServer = {
 };
 
 /**
- * Language servers that can run in a web worker. The files live in static/lsp and are built by the
+ * The language servers. They run in a web worker. Their files live in static/lsp and are built by the
  * scripts in browser-lsp/. Each path contains a content hash, so a rebuilt server gets a new URL.
  */
-export const BROWSER_SERVERS: Record<Language, BrowserServer> = {
+export const SERVERS: Record<Language, Server> = {
 	cpp: {
 		workerUrl: `/lsp/clangd/${clangd.version}/worker.js`,
 		// The tab grows by 300 to 400 MB: fine next to other tabs with 4 GB, but not with 2 GB.
@@ -42,5 +42,22 @@ export const BROWSER_SERVERS: Record<Language, BrowserServer> = {
 		workerUrl: `/lsp/pyright/${pyright.version}/worker.js`,
 		// Up to 150 MB.
 		minDeviceMemoryGB: 2
+	}
+};
+
+/** Says why there is no code intelligence here, or returns undefined if there is. */
+export const findObstacle = (language: Language): string | undefined => {
+	const { minDeviceMemoryGB, isSupported } = SERVERS[language];
+	if (
+		typeof WebAssembly === 'undefined' ||
+		typeof DecompressionStream === 'undefined' ||
+		(isSupported && !isSupported())
+	) {
+		return 'IntelliSense needs a newer browser';
+	}
+	// Only Chromium reports this.
+	const { deviceMemory } = navigator as Navigator & { deviceMemory?: number };
+	if (deviceMemory !== undefined && deviceMemory < minDeviceMemoryGB) {
+		return 'IntelliSense needs a device with more memory';
 	}
 };

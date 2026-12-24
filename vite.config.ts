@@ -23,7 +23,7 @@ export default defineConfig({
 	},
 
 	server: {
-		// src/lib/lsp/browserServers.ts reads the versions of the servers from here
+		// src/lib/lsp/servers.ts reads the versions of the servers from here
 		fs: { allow: ['browser-lsp'] }
 	}
 });

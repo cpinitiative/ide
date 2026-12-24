@@ -3,14 +3,16 @@ import * as vscode from 'vscode';
 import { MonacoLanguageClient } from 'monaco-languageclient';
 import { CloseAction, ErrorAction, type Middleware } from 'vscode-languageclient/browser.js';
 import type { Language } from '$lib/types';
-import { getBackends, type Backend } from './backends';
-import type { LspConnection } from './connection';
+import { connectToWorker, type LspConnection } from './connection';
+import { findObstacle, SERVERS } from './servers';
 
 const CHECK_INTERVAL_MS = 10 * 1000;
+/** Stop the server after this long in a background tab, to give memory back to the user's other tabs. */
+const HIDDEN_IDLE_MS = 15 * 60 * 1000;
 /** A crash this long after startup is not held against the server. */
 const STABLE_AFTER_MS = 5 * 60 * 1000;
-/** After the first failure we just try again. */
-const MAX_FAILURES = 2;
+/** After the first failure we just try again. After this many we wait. */
+const FAILURES_BEFORE_WAITING = 2;
 const MAX_RETRY_DELAY_MS = 5 * 60 * 1000;
 /** Shorter, because the user may have fixed the program that caused it. */
 const MAX_CRASH_DELAY_MS = 30 * 1000;
@@ -53,25 +55,20 @@ const middleware: Middleware = {
 };
 
 /**
- * Provides code intelligence for an editor by keeping a language server running while the user is
- * active.
+ * Provides code intelligence for an editor by keeping a language server running in a web worker.
  *
- * - The server is stopped when the user is idle and started again when they come back. Remote
- *   servers are not started until the user interacts with the editor for the first time. Edits by
- *   other collaborators don't count as activity.
- * - If a server repeatedly fails to work at all, the next backend takes over (browser -> remote). The
- *   last backend is retried with increasing delays, but only while the user is active.
+ * - The server is stopped when the tab has been in the background for a while, and started again when
+ *   the user comes back. Edits by other collaborators don't count as activity.
+ * - If a server fails, it is started again, from the second time on with increasing delays.
  * - If a server that has worked before crashes repeatedly, the program is probably what crashes it. The
  *   same program would crash it again, so once that has happened right from the start, the server is
  *   not started until the program has been edited.
  *
- * The language client is recreated on every start, so different servers (with different
- * capabilities) can safely replace one another.
+ * The language client is recreated on every start.
  */
 export class LanguageSession {
-	private backends: Backend[];
 	private failures = 0;
-	/** Whether the server in the browser has published diagnostics, so there is no general problem. */
+	/** Whether the server has published diagnostics, so there is no general problem. */
 	private hasWorked = false;
 	private startedAt = 0;
 	/** The version of the document at that time. Unlike crashedVersion it is never repeated. */
@@ -89,11 +86,11 @@ export class LanguageSession {
 	constructor(
 		private editor: monaco.editor.IStandaloneCodeEditor,
 		private language: Language,
-		compilerOptions: string
+		private compilerOptions: string
 	) {
-		this.backends = getBackends(language, compilerOptions);
-		if (this.backends.length === 0) {
-			this.showStatus('IntelliSense is not available in this browser');
+		const obstacle = findObstacle(language);
+		if (obstacle) {
+			this.showStatus(obstacle);
 			return;
 		}
 
@@ -108,8 +105,8 @@ export class LanguageSession {
 			{ dispose: () => clearInterval(timer) }
 		);
 
-		// Servers in the browser are free, so give them a head start.
-		if (this.backends[0].kind === 'browser' || editor.hasTextFocus()) onActivity();
+		// Don't wait for the user, because the server takes a while to start.
+		onActivity();
 	}
 
 	dispose() {
@@ -125,8 +122,7 @@ export class LanguageSession {
 	}
 
 	private stopOrRestart() {
-		const { idleMs, hiddenIdleMs } = this.backends[0];
-		if (Date.now() - this.lastActivity > (document.hidden ? hiddenIdleMs : idleMs)) {
+		if (document.hidden && Date.now() - this.lastActivity > HIDDEN_IDLE_MS) {
 			this.isActive = false;
 			this.stop();
 		} else if (this.isActive) {
@@ -138,7 +134,6 @@ export class LanguageSession {
 		if (this.running || this.isDisposed || Date.now() < this.retryAt) return;
 		if (this.crashedVersion === this.documentVersion()) return;
 
-		const backend = this.backends[0];
 		const abort = new AbortController();
 		const running: RunningServer = { abort };
 		this.running = running;
@@ -147,11 +142,16 @@ export class LanguageSession {
 		this.showStatus('$(loading~spin) Starting IntelliSense');
 
 		try {
-			const connection = await backend.connect(abort.signal, ({ loaded, total }) => {
-				if (!total) return;
-				const percent = Math.floor((loaded / total) * 100);
-				this.showStatus(`$(loading~spin) Downloading IntelliSense (${percent}%)`);
-			});
+			const connection = await connectToWorker(
+				SERVERS[this.language].workerUrl,
+				{ compilerOptions: this.compilerOptions },
+				abort.signal,
+				({ loaded, total }) => {
+					if (!total) return;
+					const percent = Math.floor((loaded / total) * 100);
+					this.showStatus(`$(loading~spin) Downloading IntelliSense (${percent}%)`);
+				}
+			);
 			running.connection = connection;
 			connection.onLost((reason) => this.onFailure(running, reason));
 
@@ -177,11 +177,9 @@ export class LanguageSession {
 				messageTransports: { reader: connection.reader, writer: connection.writer }
 			});
 			this.showStatus('$(loading~spin) Starting IntelliSense');
+			// The first analysis takes a moment. Its diagnostics hide the status.
 			await running.client.start();
-			// The servers in the browser take a moment for the first analysis, and then publish diagnostics,
-			// which hides the status. Remote pyright is asked for diagnostics instead.
-			if (backend.kind === 'remote') this.showStatus('');
-			console.log(`Connected to LSP (${backend.kind}).`);
+			console.log('Connected to LSP.');
 		} catch (error) {
 			this.onFailure(running, error);
 		}
@@ -190,29 +188,24 @@ export class LanguageSession {
 	private onFailure(failed: RunningServer, reason: unknown) {
 		// Ignore failures of servers that we have already stopped.
 		if (this.running !== failed) return;
-		console.warn(`LSP (${this.backends[0].kind}) stopped unexpectedly.`, reason);
+		console.warn('LSP stopped unexpectedly.', reason);
 		this.stop();
 
 		if (Date.now() - this.startedAt > STABLE_AFTER_MS) this.failures = 0;
 		this.failures++;
-		if (this.failures >= MAX_FAILURES) {
+		if (this.failures >= FAILURES_BEFORE_WAITING) {
 			const isCrash = this.hasWorked && failed.connection !== undefined;
-			if (this.backends.length > 1 && !isCrash) {
-				this.backends.shift();
-				this.failures = 0;
-			} else {
-				const maxDelay = isCrash ? MAX_CRASH_DELAY_MS : MAX_RETRY_DELAY_MS;
-				this.retryAt = Date.now() + Math.min(1000 * 2 ** this.failures, maxDelay);
-				// If the text has changed since the start, an older version may be the one that crashed the
-				// server, and the user may have fixed it meanwhile. So that deserves another try.
-				const isUnchanged = this.editor.getModel()?.getVersionId() === this.startedVersion;
-				this.crashedVersion = isCrash && isUnchanged ? this.documentVersion() : undefined;
-				this.showStatus(
-					this.crashedVersion !== undefined
-						? 'IntelliSense crashed. It starts again after you edit the code.'
-						: 'IntelliSense is not available at the moment'
-				);
-			}
+			const maxDelay = isCrash ? MAX_CRASH_DELAY_MS : MAX_RETRY_DELAY_MS;
+			this.retryAt = Date.now() + Math.min(1000 * 2 ** this.failures, maxDelay);
+			// If the text has changed since the start, an older version may be the one that crashed the
+			// server, and the user may have fixed it meanwhile. So that deserves another try.
+			const isUnchanged = this.editor.getModel()?.getVersionId() === this.startedVersion;
+			this.crashedVersion = isCrash && isUnchanged ? this.documentVersion() : undefined;
+			this.showStatus(
+				this.crashedVersion !== undefined
+					? 'IntelliSense crashed. It starts again after you edit the code.'
+					: 'IntelliSense is not available at the moment'
+			);
 		}
 		if (this.isActive) this.start();
 	}
