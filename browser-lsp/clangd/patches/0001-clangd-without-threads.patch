@@ -1,0 +1,140 @@
+Make clangd work without threads (LLVM_ENABLE_THREADS=OFF).
+
+AsyncTaskRunner queues its tasks for the host to run when idle, speculative
+index queries are skipped, and didChange with wantDiagnostics=false does not
+rebuild an outdated preamble.
+
+--- a/clang-tools-extra/CMakeLists.txt
++++ b/clang-tools-extra/CMakeLists.txt
+@@ -37,9 +37,9 @@
+   add_subdirectory(docs)
+ endif()
+ 
+-# clangd has its own CMake tree. It requires threads.
+-CMAKE_DEPENDENT_OPTION(CLANG_ENABLE_CLANGD "Build clangd language server" ON
+-                       "LLVM_ENABLE_THREADS" OFF)
++# clangd has its own CMake tree. Without threads only the synchronous mode
++# (AsyncThreadsCount = 0) works.
++option(CLANG_ENABLE_CLANGD "Build clangd language server" ON)
+ if (CLANG_ENABLE_CLANGD)
+   add_subdirectory(clangd)
+ endif()
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -231,7 +231,9 @@
+                                           : TUScheduler::NoInvalidation),
+       DirtyFS(std::make_unique<DraftStoreFS>(TFS, DraftMgr)),
+       ContextProvider(Opts.ContextProvider) {
++#if LLVM_ENABLE_THREADS
+   if (Opts.AsyncThreadsCount != 0)
++#endif
+     IndexTasks.emplace();
+   // Pass a callback into `WorkScheduler` to extract symbols from a newly
+   // parsed file and rebuild the file index synchronously each time an AST
+@@ -441,7 +443,7 @@
+       // No speculation in Fallback mode, as it's supposed to be much faster
+       // without compiling.
+       vlog("Build for file {0} is not ready. Enter fallback mode.", File);
+-    } else if (CodeCompleteOpts.Index) {
++    } else if (LLVM_ENABLE_THREADS && CodeCompleteOpts.Index) {
+       SpecFuzzyFind.emplace();
+       {
+         std::lock_guard<std::mutex> Lock(CachedCompletionFuzzyFindRequestMutex);
+--- a/clang-tools-extra/clangd/TUScheduler.cpp
++++ b/clang-tools-extra/clangd/TUScheduler.cpp
+@@ -445,6 +445,13 @@
+     Request Req = {std::move(CI), std::move(PI), std::move(CIDiags), WantDiags,
+                    Context::current().clone()};
+     if (RunSync) {
++#if !LLVM_ENABLE_THREADS
++      // An edit of the #include block invalidates the preamble. Rebuilding it
++      // takes seconds, so wait until the host asks for diagnostics. Until then
++      // requests use the stale preamble, as they do in the threaded mode.
++      if (WantDiags == WantDiagnostics::No && LatestBuild)
++        return;
++#endif
+       build(std::move(Req));
+       Status.update([](TUStatus &Status) {
+         Status.PreambleActivity = PreambleAction::Idle;
+--- a/clang-tools-extra/clangd/support/Threading.h
++++ b/clang-tools-extra/clangd/support/Threading.h
+@@ -12,6 +12,7 @@
+ #include "support/Context.h"
+ #include "llvm/ADT/FunctionExtras.h"
+ #include "llvm/ADT/Twine.h"
++#include "llvm/Config/llvm-config.h"
+ #include <atomic>
+ #include <cassert>
+ #include <condition_variable>
+@@ -121,6 +122,12 @@
+   std::size_t InFlightTasks = 0;
+ };
+ 
++#if !LLVM_ENABLE_THREADS
++/// Without threads, AsyncTaskRunner queues its tasks instead of running them.
++/// Runs the oldest queued task, returns false if there was none.
++bool runDeferredTask();
++#endif
++
+ /// Runs \p Action asynchronously with a new std::thread. The context will be
+ /// propagated.
+ template <typename T>
+--- a/clang-tools-extra/clangd/support/Threading.cpp
++++ b/clang-tools-extra/clangd/support/Threading.cpp
+@@ -12,6 +12,7 @@
+ #include "llvm/Support/Threading.h"
+ #include "llvm/Support/thread.h"
+ #include <atomic>
++#include <deque>
+ #include <optional>
+ #include <thread>
+ #ifdef __USE_POSIX
+@@ -72,6 +73,40 @@
+ 
+ AsyncTaskRunner::~AsyncTaskRunner() { wait(); }
+ 
++#if !LLVM_ENABLE_THREADS
++static std::deque<llvm::unique_function<void()>> &deferredTasks() {
++  static std::deque<llvm::unique_function<void()>> Tasks;
++  return Tasks;
++}
++
++bool runDeferredTask() {
++  auto &Tasks = deferredTasks();
++  if (Tasks.empty())
++    return false;
++  auto Task = std::move(Tasks.front());
++  Tasks.pop_front();
++  Task();
++  return true;
++}
++
++// The queue is shared by all runners, so this may run other runners' tasks too.
++bool AsyncTaskRunner::wait(Deadline D) const {
++  while (InFlightTasks != 0 && !D.expired())
++    runDeferredTask();
++  return InFlightTasks == 0;
++}
++
++void AsyncTaskRunner::runAsync(const llvm::Twine &Name,
++                               llvm::unique_function<void()> Action) {
++  ++InFlightTasks;
++  deferredTasks().push_back([this, Action = std::move(Action)]() mutable {
++    Action();
++    Action = nullptr;
++    --InFlightTasks;
++  });
++}
++#else
++
+ bool AsyncTaskRunner::wait(Deadline D) const {
+   std::unique_lock<std::mutex> Lock(Mutex);
+   return clangd::wait(Lock, TasksReachedZero, D,
+@@ -109,6 +144,7 @@
+       std::move(Task));
+   Thread.detach();
+ }
++#endif
+ 
+ Deadline timeoutSeconds(std::optional<double> Seconds) {
+   using namespace std::chrono;

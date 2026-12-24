@@ -1,0 +1,273 @@
+Let the embedder keep preambles, for the user's next visit.
+
+A preamble is the parsed #include block. TUScheduler asks a PreambleStore for it
+before it builds one, and tells the store about those that it built. What the
+store needs beside PreambleData are the symbols for the index, because comments
+are not part of the serialized AST. See server/PreambleArchive.h.
+
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -26,6 +26,7 @@
+ #include "clang-include-cleaner/Record.h"
+ #include "index/FileIndex.h"
+ #include "index/Merge.h"
++#include "index/Serialization.h"
+ #include "index/StdLib.h"
+ #include "refactor/Rename.h"
+ #include "refactor/Tweak.h"
+@@ -53,6 +54,7 @@
+ #include <mutex>
+ #include <optional>
+ #include <string>
++#include <tuple>
+ #include <type_traits>
+ #include <utility>
+ #include <vector>
+@@ -84,7 +86,8 @@
+ 
+     auto &PP = ASTCtx.getPreprocessor();
+     auto &CI = ASTCtx.getCompilerInvocation();
+-    if (!includesWholeStdlib(PP))
++    auto *Store = PreambleStore::Instance;
++    if (!includesWholeStdlib(PP) && !(Store && Store->hasStdlibIndex()))
+       if (auto Loc = Stdlib->add(CI.getLangOpts(), PP.getHeaderSearchInfo()))
+         indexStdlib(CI, std::move(*Loc));
+ 
+@@ -92,8 +95,14 @@
+     auto Task = [FIndex(FIndex), Path(Path.str()), Version(Version.str()),
+                  ASTCtx(std::move(ASTCtx)), PI(std::move(PI))]() mutable {
+       trace::Span Tracer("PreambleIndexing");
+-      FIndex->updatePreamble(Path, Version, ASTCtx.getASTContext(),
+-                             ASTCtx.getPreprocessor(), *PI);
++      IndexFileIn IF;
++      std::tie(IF.Symbols, std::ignore, IF.Relations) =
++          indexHeaderSymbols(Version, ASTCtx.getASTContext(),
++                             ASTCtx.getPreprocessor(), *PI,
++                             SymbolOrigin::Preamble);
++      if (auto *Store = PreambleStore::Instance)
++        Store->onIndexed(*PI, IF);
++      FIndex->updatePreamble(std::move(IF));
+     };
+ 
+     if (Tasks) {
+@@ -103,6 +112,25 @@
+       Task();
+   }
+ 
++  void onPreambleRestored(
++      PathRef Path,
++      decltype(PreambleStore::Restored::Indexes) Indexes) override {
++    if (!FIndex)
++      return;
++    for (auto &[Origin, Index] : Indexes) {
++      auto Task = [FIndex(FIndex), Origin(Origin), Index(std::move(Index))] {
++        if (auto IF = readIndexFile(Index, Origin))
++          FIndex->updatePreamble(std::move(*IF));
++        else
++          elog("Bad index of a restored preamble: {0}", IF.takeError());
++      };
++      if (Tasks)
++        Tasks->runAsync("Loading index for:" + Path, std::move(Task));
++      else
++        Task();
++    }
++  }
++
+   // <bits/stdc++.h> includes everything indexStdlib() would parse, and the
+   // preamble gets indexed anyway.
+   static bool includesWholeStdlib(Preprocessor &PP) {
+@@ -131,6 +159,8 @@
+       clang::noteBottomOfStack();
+       IndexFileIn IF;
+       IF.Symbols = indexStandardLibrary(std::move(CI), Loc, *TFS);
++      if (auto *Store = PreambleStore::Instance)
++        Store->onStdlibIndexed(IF);
+       if (Stdlib->isBest(LO))
+         FIndex->updatePreamble(std::move(IF));
+     };
+--- a/clang-tools-extra/clangd/Headers.h
++++ b/clang-tools-extra/clangd/Headers.h
+@@ -188,6 +188,8 @@
+   class RecordHeaders;
+ 
+ private:
++  friend class PreambleArchive;
++
+   // MainFileEntry will be used to check if the queried file is the main file
+   // or not.
+   const FileEntry *MainFileEntry = nullptr;
+--- a/clang-tools-extra/clangd/Preamble.cpp
++++ b/clang-tools-extra/clangd/Preamble.cpp
+@@ -569,6 +569,8 @@
+ };
+ } // namespace
+ 
++PreambleStore *PreambleStore::Instance = nullptr;
++
+ std::shared_ptr<const PreambleData>
+ buildPreamble(PathRef FileName, CompilerInvocation CI,
+               const ParseInputs &Inputs, bool StoreInMemory,
+--- a/clang-tools-extra/clangd/Preamble.h
++++ b/clang-tools-extra/clangd/Preamble.h
+@@ -28,6 +28,7 @@
+ #include "FS.h"
+ #include "Headers.h"
+ #include "ModulesBuilder.h"
++#include "index/SymbolOrigin.h"
+ 
+ #include "clang-include-cleaner/Record.h"
+ #include "support/Path.h"
+@@ -44,6 +45,7 @@
+ #include <cstddef>
+ #include <functional>
+ #include <memory>
++#include <optional>
+ #include <string>
+ #include <utility>
+ #include <vector>
+@@ -130,6 +132,35 @@
+   bool MainIsIncludeGuarded = false;
+ };
+ 
++struct IndexFileIn;
++
++/// Keeps preambles beyond the life of the process. Implemented by the embedder.
++class PreambleStore {
++public:
++  virtual ~PreambleStore() = default;
++
++  struct Restored {
++    std::shared_ptr<const PreambleData> Preamble;
++    /// What to load into the index, in this order, with readIndexFile().
++    std::vector<std::pair<SymbolOrigin, std::string>> Indexes;
++  };
++  /// Returns what buildPreamble() would, if it is in the store.
++  virtual std::optional<Restored> restore(PathRef FileName,
++                                          const CompilerInvocation &CI,
++                                          const ParseInputs &Inputs) = 0;
++  /// Called when the standard library was indexed, which clangd does once, but
++  /// not if all programs so far include <bits/stdc++.h>.
++  virtual void onStdlibIndexed(const IndexFileIn &Index) = 0;
++  /// Whether that is unnecessary.
++  virtual bool hasStdlibIndex() const = 0;
++  /// Called after a preamble was built, and again when it has been indexed.
++  virtual void onBuilt(std::shared_ptr<const PreambleData> Preamble) = 0;
++  virtual void onIndexed(const include_cleaner::PragmaIncludes &Pragmas,
++                         const IndexFileIn &Index) = 0;
++
++  static PreambleStore *Instance;
++};
++
+ using PreambleParsedCallback =
+     std::function<void(CapturedASTCtx ASTCtx,
+                        std::shared_ptr<const include_cleaner::PragmaIncludes>)>;
+--- a/clang-tools-extra/clangd/TUScheduler.cpp
++++ b/clang-tools-extra/clangd/TUScheduler.cpp
+@@ -1090,6 +1090,14 @@
+     crashDumpParseInputs(llvm::errs(), Inputs);
+   });
+ 
++  if (auto *Store = PreambleStore::Instance) {
++    if (auto Restored = Store->restore(FileName, *Req.CI, Inputs)) {
++      LatestBuild = std::move(Restored->Preamble);
++      Callbacks.onPreambleRestored(FileName, std::move(Restored->Indexes));
++      return;
++    }
++  }
++
+   PreambleBuildStats Stats;
+   bool IsFirstPreamble = !LatestBuild;
+   LatestBuild = clang::clangd::buildPreamble(
+@@ -1103,6 +1111,8 @@
+   if (!LatestBuild)
+     return;
+   reportPreambleBuild(Stats, IsFirstPreamble);
++  if (auto *Store = PreambleStore::Instance)
++    Store->onBuilt(LatestBuild);
+   if (isReliable(LatestBuild->CompileCommand))
+     HeaderIncluders.update(FileName, LatestBuild->Includes.allHeaders());
+ }
+--- a/clang-tools-extra/clangd/TUScheduler.h
++++ b/clang-tools-extra/clangd/TUScheduler.h
+@@ -165,6 +165,11 @@
+   virtual void
+   onPreambleAST(PathRef Path, llvm::StringRef Version, CapturedASTCtx Ctx,
+                 std::shared_ptr<const include_cleaner::PragmaIncludes>) {}
++  /// Called instead of onPreambleAST() if the preamble was not parsed, but comes
++  /// from the PreambleStore.
++  virtual void
++  onPreambleRestored(PathRef Path,
++                     decltype(PreambleStore::Restored::Indexes) Indexes) {}
+   /// The argument function is run under the critical section guarding against
+   /// races when closing the files.
+   using PublishFn = llvm::function_ref<void(llvm::function_ref<void()>)>;
+--- a/clang-tools-extra/include-cleaner/include/clang-include-cleaner/Record.h
++++ b/clang-tools-extra/include-cleaner/include/clang-include-cleaner/Record.h
+@@ -38,6 +38,9 @@
+ class PPCallbacks;
+ class FileManager;
+ 
++namespace clangd {
++class PreambleArchive;
++}
+ namespace include_cleaner {
+ 
+ /// Captures #include mapping information. It analyses IWYU Pragma comments and
+@@ -79,6 +82,7 @@
+   bool isPrivate(const FileEntry *File) const;
+ 
+ private:
++  friend class clangd::PreambleArchive;
+   class RecordPragma;
+ 
+   /// The public header mapping by the IWYU private pragma. For private pragmas
+--- a/clang/include/clang/Frontend/PrecompiledPreamble.h
++++ b/clang/include/clang/Frontend/PrecompiledPreamble.h
+@@ -90,6 +90,12 @@
+         bool StoreInMemory, StringRef StoragePath,
+         PreambleCallbacks &Callbacks);
+ 
++  /// Recreates an in-memory preamble from its getContents() and getPCH(). All
++  /// files that it was built from must still be the same.
++  static PrecompiledPreamble fromMemory(llvm::StringRef Contents,
++                                        bool EndsAtStartOfLine,
++                                        llvm::StringRef PCH);
++
+   PrecompiledPreamble(PrecompiledPreamble &&);
+   PrecompiledPreamble &operator=(PrecompiledPreamble &&);
+   ~PrecompiledPreamble();
+@@ -107,6 +113,9 @@
+     return {PreambleBytes.data(), PreambleBytes.size()};
+   }
+ 
++  /// The serialized AST of an in-memory preamble.
++  llvm::StringRef getPCH() const;
++
+   /// Check whether PrecompiledPreamble can be reused for the new contents(\p
+   /// MainFileBuffer) of the main file.
+   bool CanReuse(const CompilerInvocation &Invocation,
+--- a/clang/lib/Frontend/PrecompiledPreamble.cpp
++++ b/clang/lib/Frontend/PrecompiledPreamble.cpp
+@@ -573,6 +573,22 @@
+       std::move(FilesInPreamble), std::move(MissingFiles));
+ }
+ 
++PrecompiledPreamble PrecompiledPreamble::fromMemory(llvm::StringRef Contents,
++                                                    bool EndsAtStartOfLine,
++                                                    llvm::StringRef PCH) {
++  auto Buffer = std::make_shared<PCHBuffer>();
++  Buffer->Data.assign(PCH.begin(), PCH.end());
++  Buffer->IsComplete = true;
++  return PrecompiledPreamble(PCHStorage::inMemory(std::move(Buffer)),
++                             std::vector<char>(Contents.begin(), Contents.end()),
++                             EndsAtStartOfLine, /*FilesInPreamble=*/{},
++                             /*MissingFiles=*/{});
++}
++
++llvm::StringRef PrecompiledPreamble::getPCH() const {
++  return Storage->memoryContents();
++}
++
+ PreambleBounds PrecompiledPreamble::getBounds() const {
+   return PreambleBounds(PreambleBytes.size(), PreambleEndsAtStartOfLine);
+ }

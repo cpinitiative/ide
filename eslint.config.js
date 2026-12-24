@@ -9,6 +9,8 @@ const gitignorePath = fileURLToPath(new URL('./.gitignore', import.meta.url));
 
 export default ts.config(
 	includeIgnoreFile(gitignorePath),
+	// Built language servers, see browser-lsp/README.md
+	{ ignores: ['static/lsp/', 'browser-lsp/*/.cache/', 'browser-lsp/*/.build/'] },
 	js.configs.recommended,
 	...ts.configs.recommended,
 	...svelte.configs['flat/recommended'],

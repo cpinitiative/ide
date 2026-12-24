@@ -1,0 +1,26 @@
+{
+	"name": "browser-lsp-pyright",
+	"private": true,
+	"type": "module",
+	"description": "pyright language server bundled as a dedicated web worker",
+	"scripts": {
+		"build": "node build.mjs",
+		"check": "! tsc -p tsconfig.json | grep -A9 '^src'",
+		"test": "node --test --test-concurrency=1 'test/*.test.mjs'"
+	},
+	"dependencies": {
+		"jsonc-parser": "3.3.1",
+		"vscode-jsonrpc": "9.0.1",
+		"vscode-languageserver": "10.1.0",
+		"vscode-languageserver-protocol": "3.18.2",
+		"vscode-languageserver-textdocument": "1.0.12",
+		"vscode-languageserver-types": "3.18.0",
+		"vscode-uri": "3.1.0"
+	},
+	"devDependencies": {
+		"@types/node": "22.20.8",
+		"esbuild": "0.28.2",
+		"pyright": "1.1.414",
+		"typescript": "6.0.3"
+	}
+}

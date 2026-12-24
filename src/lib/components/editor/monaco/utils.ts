@@ -10,21 +10,8 @@ import type { Language } from '$lib/types';
 export const getMonacoWrapperConfig = (
 	language: Language,
 	theme: 'light' | 'dark' | 'huacat-pink',
-	compilerOptions?: string,
 	editorOptions?: monaco.editor.IStandaloneEditorConstructionOptions
 ): WrapperConfig => {
-	let lspUrl = `wss://cpinitiative--lsp-server-main.modal.run:443/${
-			language === "java" ? "jdtls" :
-			language === "cpp" ? "clangd" :
-			"pyright"
-	}`;
-
-	if (compilerOptions) {
-		lspUrl += `?compiler_options=${encodeURIComponent(compilerOptions)}`;
-	}
-
-	const monacoLanguage = language === 'py' ? 'python' : language;
-
 	return {
 		$type: 'extended',
 		vscodeApiConfig: {
@@ -83,34 +70,7 @@ export const getMonacoWrapperConfig = (
 					text: ''
 				}
 			}
-		},
-		languageClientConfigs: lspUrl
-			? {
-					[monacoLanguage]: {
-						clientOptions: {
-							documentSelector: [monacoLanguage]
-						},
-						connection: {
-							options: {
-								$type: 'WebSocketUrl',
-								url: lspUrl,
-								startOptions: {
-									onCall: () => {
-										console.log('Connected to LSP.');
-									},
-									reportStatus: true
-								},
-								stopOptions: {
-									onCall: () => {
-										console.log('Disconnected from LSP.');
-									},
-									reportStatus: true
-								}
-							}
-						}
-					}
-				}
-			: undefined
+		}
 	};
 };
 
