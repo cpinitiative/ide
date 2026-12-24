@@ -38,6 +38,31 @@ test.describe('create new file page', () => {
 		await expect(compilerOptions).toHaveValue(DEFAULT_CPP_OPTIONS);
 	});
 
+	test('keeps the compiler options that were typed for each language', async ({ page }) => {
+		await page.goto('/new');
+		await waitForNewFileForm(page);
+		const compilerOptions = page.getByLabel('Compiler Options');
+
+		await compilerOptions.fill('-O3');
+		await page.getByText('Java', { exact: true }).click();
+		await expect(compilerOptions).toHaveValue('');
+		await compilerOptions.fill('-Xss64m');
+
+		// Going back to a language doesn't throw away what was typed for it
+		await page.getByText('C++', { exact: true }).click();
+		await expect(compilerOptions).toHaveValue('-O3');
+		await page.getByText('Java', { exact: true }).click();
+		await expect(compilerOptions).toHaveValue('-Xss64m');
+
+		// All of them are saved with the file, not just the options of the selected language
+		await page.getByRole('button', { name: 'Create File' }).click();
+		await page.waitForURL(FILE_URL);
+		const settings = await readDatabase<{ compilerOptions: Record<string, string> }>(
+			`files/${getFileKey(page)}/settings`
+		);
+		expect(settings?.compilerOptions).toEqual({ cpp: '-O3', java: '-Xss64m', py: '' });
+	});
+
 	test('creates a file with the chosen settings', async ({ page }) => {
 		await page.goto('/new');
 		await waitForNewFileForm(page);
