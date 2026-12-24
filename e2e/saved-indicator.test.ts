@@ -26,5 +26,11 @@ test.describe('saved indicator', () => {
 		await createFile(page);
 		await expect(page.getByText('Connecting...').first()).toBeVisible();
 		await expect(page.getByText('Saved')).toHaveCount(0);
+
+		// Still the same after a few failed attempts to reconnect. The next one is after 3 seconds, and
+		// Playwright fails the test if a routed connection opens while the page closes.
+		await page.waitForTimeout(2000);
+		await expect(page.getByText('Connecting...').first()).toBeVisible();
+		await expect(page.getByText('Saved')).toHaveCount(0);
 	});
 });
