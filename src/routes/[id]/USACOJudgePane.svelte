@@ -14,6 +14,8 @@
 
 	let problem = $derived(fileData.settings.problem!);
 	let errorMessage = $state<string | null>(null);
+	// The problem can be changed in the settings. Only show results for the current one.
+	const isSubmitted = $derived(judgeState.problemId === problem.id);
 
 	function onSubmit() {
 		if (!mainEditor) {
@@ -25,6 +27,7 @@
 		judgeState.isRunning = true;
 		judgeState.compileResult = null;
 		judgeState.executeResult = null;
+		judgeState.problemId = problem.id;
 		let source = new SSE('https://thecodingwizard--usaco-judge-fastapi-app.modal.run/judge', {
 			headers: {
 				'Content-Type': 'application/json'
@@ -82,10 +85,12 @@
 
 <USACOJudgeInterface
 	{problem}
-	results={judgeState.executeResult && !isExecuteResponse(judgeState.executeResult) ? judgeState.executeResult.test_cases : undefined}
+	results={isSubmitted && judgeState.executeResult && !isExecuteResponse(judgeState.executeResult)
+		? judgeState.executeResult.test_cases
+		: undefined}
 	isLoading={judgeState.isRunning}
 	isDisabled={false}
 	{onSubmit}
 	{onRunSamples}
-	{errorMessage}
+	errorMessage={isSubmitted ? errorMessage : null}
 />

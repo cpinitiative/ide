@@ -5,6 +5,8 @@
 		isRunning: boolean;
 		compileResult: CommandOutput | null;
 		executeResult: ExecuteResponse | USACOJudgeSubmissionResult | null;
+		// The USACO problem that was last submitted to.
+		problemId?: number;
 	};
 </script>
 <script lang="ts">
@@ -35,6 +37,11 @@
 
 	let inputPaneTab: 'input' | 'judge' = $state(fileData.settings.problem ? 'judge' : 'input');
 	let outputPaneTab = $state('stdout');
+
+	// Leave the judge if the problem is removed, which another user can do too.
+	$effect(() => {
+		if (!fileData.settings.problem && inputPaneTab === 'judge') inputPaneTab = 'input';
+	});
 
 	let settingsDialog: SettingsDialog | undefined = $state(undefined);
 
@@ -134,12 +141,10 @@
 			alert('Error updating user data: ' + error);
 		});
 		if (!isReadOnly) {
-			// Show the judge as soon as a problem is picked, and leave it if the problem is removed.
+			// Show the judge as soon as a problem is picked.
 			// (This has to be read before the update below, which changes fileData right away.)
 			if (newFileSettings.problem && newFileSettings.problem.id !== fileData.settings.problem?.id) {
 				inputPaneTab = 'judge';
-			} else if (!newFileSettings.problem && inputPaneTab === 'judge') {
-				inputPaneTab = 'input';
 			}
 			// The database rejects the whole update if it includes a setting that this user isn't
 			// allowed to write, even if the value is unchanged. creationTime can only be written when
@@ -297,7 +302,7 @@
 					readOnly={isReadOnly}
           onShortcut={handleShortcut}
 				/>
-			{:else if inputPaneTab === 'judge'}
+			{:else if fileData.settings.problem}
 				<USACOJudgePane {fileData} {mainEditor} bind:judgeState={judgeState} />
 			{/if}
 		</TabbedPane>

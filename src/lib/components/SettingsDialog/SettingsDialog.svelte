@@ -46,8 +46,10 @@
 	let activeTab: 'workspace' | 'user' | 'judge' = $state('workspace');
 	let selectedLanguage: Language = $state(fileSettings.language);
 	let ioMethod: 'stdio' | 'fileio' = $state(fileSettings.fileIOName ? 'fileio' : 'stdio');
-	let selectedProblem: ProblemData | null = $state(fileSettings.problem);
 	let fileName: string = $state(fileSettings.fileIOName || fileSettings.workspaceName || '');
+	// The problem picked in this dialog (null if it was cleared), or undefined if it wasn't changed.
+	let newProblem: ProblemData | null | undefined = $state(undefined);
+	const selectedProblem = $derived(newProblem === undefined ? fileSettings.problem : newProblem);
 
 	// Use semantic CSS variables for consistent theming
 	const inactiveTabClasses = 'border-transparent text-[var(--color-text-secondary)] hover:border-[var(--color-bg-border-primary)] hover:text-[var(--color-text-primary)]';
@@ -77,7 +79,8 @@
 			language: formData.get('language') as Language,
 			defaultPermission: formData.get('defaultPermission') as 'READ_WRITE' | 'READ' | 'PRIVATE',
 			fileIOName: ioMethod === 'fileio' ? fileName : null,
-			problem: selectedProblem
+			// Firebase doesn't store null, so the problem of a file without one is undefined.
+			problem: selectedProblem ?? null
 		};
 		newFileSettings.compilerOptions[newFileSettings.language] = formData.get(
 			'compiler_options'
@@ -93,9 +96,9 @@
 		selectedLanguage = fileSettings.language;
 		ioMethod = fileSettings.fileIOName ? 'fileio' : 'stdio';
 		fileName = fileSettings.fileIOName || fileSettings.workspaceName || '';
+		newProblem = undefined;
 		meltUiOpen.set(true);
 		activeTab = 'workspace';
-		selectedProblem = fileSettings.problem;
 	};
 </script>
 
@@ -105,7 +108,7 @@
 		class="no-scrollbar fixed inset-0 z-10 overflow-y-scroll"
 		data-theme={userData.theme}
 	>
-		<div class="flex min-h-full items-end justify-center pt-4 pb-20 text-center sm:block sm:p-0">
+		<div class="flex min-h-full items-start justify-center pt-4 pb-20 text-center sm:block sm:p-0">
 			<div
 				use:melt={$overlay}
 				class="fixed inset-0 bg-black/75 transition-opacity"
@@ -227,12 +230,13 @@
 						/>
 					</div>
 
-					<div class:hidden={activeTab !== 'judge'}>
+					<!-- Only mounted on its own tab, since it downloads the problems. -->
+					{#if activeTab === 'judge'}
 						<USACOProblemSelector
-							bind:problem={selectedProblem}
+							bind:problem={() => selectedProblem, (problem) => (newProblem = problem)}
 							readonly={!(userPermission === 'OWNER' || userPermission === 'READ_WRITE')}
 						/>
-					</div>
+					{/if}
 
 					<div class:hidden={activeTab !== 'judge'}>
 						<div class="mb-2 font-medium">File I/O</div>
