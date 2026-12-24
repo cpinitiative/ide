@@ -1,6 +1,6 @@
-============================================================================================================
-LLVM, modified (in clangd.wasm.gzip and headers.bin.gzip). Source code: https://github.com/llvm/llvm-project
-============================================================================================================
+========================================================================================================
+LLVM, modified (in clangd.wasm.br and headers.bin.br). Source code: https://github.com/llvm/llvm-project
+========================================================================================================
 
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
@@ -368,9 +368,9 @@ to the following restrictions:
  *  - xxHash homepage: http://www.xxhash.com
  *  - xxHash source repository : https://github.com/Cyan4973/xxHash
  */
-==============================================
-Emscripten (in clangd.js and clangd.wasm.gzip)
-==============================================
+============================================
+Emscripten (in clangd.js and clangd.wasm.br)
+============================================
 
 Emscripten is available under 2 licenses, the MIT license and the
 University of Illinois/NCSA Open Source License.
@@ -474,9 +474,9 @@ The third_party/ subdirectory contains code with other licenses. None of it is
 used by default, but certain options use it (e.g., the optional closure compiler
 flag will run closure compiler from third_party/).
 
-==========================
-musl (in clangd.wasm.gzip)
-==========================
+========================
+musl (in clangd.wasm.br)
+========================
 
 musl as a whole is licensed under the following standard MIT license:
 
@@ -671,9 +671,9 @@ to be subject to copyright, resulting in confusion over whether it
 negated the permissions granted in the license. In the spirit of
 permissive licensing, and of not having licensing issues being an
 obstacle to adoption, that text has been removed.
-==============================================================================================================================================
-libstdc++, glibc, libxcrypt and Linux (headers from Ubuntu's packages, in headers.bin.gzip). Source code: https://launchpad.net/ubuntu/+source
-==============================================================================================================================================
+============================================================================================================================================
+libstdc++, glibc, libxcrypt and Linux (headers from Ubuntu's packages, in headers.bin.br). Source code: https://launchpad.net/ubuntu/+source
+============================================================================================================================================
 
 --- /usr/share/doc/gcc-12-base/copyright
 

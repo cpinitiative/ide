@@ -2,10 +2,10 @@
 // language server over stdio.
 /* global fromWorker, worker -- inside page.evaluate() */
 import { spawn } from 'node:child_process';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import versionFile from '../version.json' with { type: 'json' };
 
@@ -156,30 +156,29 @@ export class NativeClient extends Client {
 	}
 }
 
-const MIME = { '.js': 'text/javascript', '.html': 'text/html' };
+const MIME = { '.js': 'text/javascript', '.wasm': 'application/wasm' };
 
 /**
- * Serves the built assets the way a static host does. They are also available below /plain/, without
- * the headers that the README asks for.
+ * Serves the built assets with the headers that the README asks for. They are also available below
+ * /broken/, where the download of the headers breaks off.
  */
 export function serve(directory) {
 	const server = createServer((request, response) => {
 		const { pathname } = new URL(request.url, 'http://localhost');
-		const path = pathname.replace(/^\/plain\//, '/');
+		const path = pathname.replace(/^\/broken\//, '/');
 		if (path === '/favicon.ico') return response.writeHead(204).end();
 		if (path === '/') return response.setHeader('content-type', 'text/html').end('<!doctype html>');
 		const file = join(directory, path);
 		if (!existsSync(file)) return response.writeHead(404).end();
-		response.setHeader(
-			'content-type',
-			MIME[/\.\w+$/.exec(file)?.[0]] ?? 'application/octet-stream'
-		);
-		if (file.endsWith('.wasm.gzip') && path === pathname) {
-			response.setHeader('content-type', 'application/wasm');
-			response.setHeader('content-encoding', 'gzip');
-		}
+		const isPacked = file.endsWith('.br');
+		if (isPacked) response.setHeader('content-encoding', 'br');
+		const type = MIME[extname(isPacked ? basename(file, '.br') : file)];
+		response.setHeader('content-type', type ?? 'application/octet-stream');
 		response.setHeader('cache-control', 'max-age=31536000, immutable');
 		response.setHeader('content-length', statSync(file).size);
+		if (pathname === '/broken/headers.bin.br') {
+			return response.write(readFileSync(file).subarray(0, 1e6), () => response.destroy());
+		}
 		createReadStream(file).pipe(response);
 	});
 	return new Promise((resolve) =>
