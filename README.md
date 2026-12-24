@@ -25,7 +25,7 @@ Note: If you get a firebase emulators timeout error on Mac, see [firebase/fireba
 
 The e2e tests never touch production. They run against the Firebase emulators (Auth and Realtime Database) and a local copy of the YJS server, which is where the editor contents are stored.
 
-You need the [firebase CLI](https://firebase.google.com/docs/cli#install_the_firebase_cli) and Java (for the emulators), and [ide-yjs](https://github.com/cpinitiative/ide-yjs) checked out next to this repository:
+You need Node.js 24, the [firebase CLI](https://firebase.google.com/docs/cli#install_the_firebase_cli) and Java 25 or newer (for the emulators), and [ide-yjs](https://github.com/cpinitiative/ide-yjs) checked out next to this repository:
 
 ```
 git clone https://github.com/cpinitiative/ide-yjs.git ../ide-yjs
@@ -34,7 +34,7 @@ npx playwright install chromium
 npm test
 ```
 
-`npm test` starts the emulators, starts the YJS server on port 1234, builds the IDE with the emulators enabled, serves it on port 4173 and then runs the tests in `e2e/`. Set `YJS_DIR` or `YJS_PORT` if your YJS server is somewhere else.
+`npm test` starts the emulators, starts the YJS server on port 1234, builds the IDE with the emulators enabled, serves it on port 4174 and then runs the tests in `e2e/`. Set `YJS_DIR` or `YJS_PORT` if your YJS server is somewhere else.
 
 The emulators can't be started twice, so stop `npm run dev` before running `npm test`. Alternatively, keep `npm run dev` running and run `npx playwright test` directly.
 

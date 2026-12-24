@@ -1,7 +1,9 @@
 import { defineConfig } from '@playwright/test';
 import { existsSync } from 'node:fs';
 
-const APP_PORT = 4173;
+// Not the default port of `vite preview` (4173). A server that already runs is reused, and that one
+// could be using production.
+const APP_PORT = 4174;
 
 // The YJS server that stores the editor contents (https://github.com/cpinitiative/ide-yjs).
 // By default we expect it to be checked out next to this repository.
@@ -28,7 +30,7 @@ export default defineConfig({
 			timeout: 120_000
 		},
 		{
-			command: 'npm run build && npm run preview',
+			command: `npm run build && npm run preview -- --port ${APP_PORT} --strictPort`,
 			env: {
 				PUBLIC_USE_FIREBASE_EMULATORS: 'true',
 				PUBLIC_YJS_SERVER: `ws://localhost:${YJS_PORT}`

@@ -1,22 +1,13 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 
 /**
- * Like Playwright's `test`, but replaces the language server (LSP) that the editor connects to
- * with a stub. The editor opens a websocket to a hosted language server, which would make the
- * tests depend on (and send code to) a service we don't control.
+ * Like Playwright's `test`, but without the language servers (LSP). They run in the browser and take
+ * up to 400 MB per tab. The app doesn't start them on devices with little memory.
  */
 export const test = base.extend({
 	context: async ({ context }, use) => {
-		await context.routeWebSocket(/lsp-server.*\.modal\.run/, (ws) => {
-			ws.onMessage((message) => {
-				const request = JSON.parse(message.toString());
-				// Requests have an id and need a response (for example, shutdown when switching
-				// languages). Notifications don't.
-				if (request.id !== undefined && request.method) {
-					const result = request.method === 'initialize' ? { capabilities: {} } : null;
-					ws.send(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }));
-				}
-			});
+		await context.addInitScript(() => {
+			Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 0.5 });
 		});
 		await use(context);
 	}
