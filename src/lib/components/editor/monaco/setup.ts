@@ -4,6 +4,7 @@ import { ConsoleLogger } from '@codingame/monaco-vscode-api/vscode/vs/platform/l
 import { ILogService } from '@codingame/monaco-vscode-api/vscode/vs/platform/log/common/log.service';
 import { LogService } from '@codingame/monaco-vscode-api/vscode/vs/platform/log/common/logService';
 import { ColorScheme } from '@codingame/monaco-vscode-api/vscode/vs/platform/theme/common/theme';
+import getBulkEditServiceOverride from '@codingame/monaco-vscode-bulk-edit-service-override/common';
 import getConfigurationServiceOverride, {
 	initUserConfiguration,
 	updateUserConfiguration
@@ -81,6 +82,8 @@ export const initMonaco = (settings: GlobalSettings) =>
 		await initUserConfiguration(toConfiguration(settings));
 		await initialize(
 			{
+				// Otherwise text that is dragged into an editor gets a "$0" at its end
+				...getBulkEditServiceOverride(),
 				...getConfigurationServiceOverride(),
 				...getKeybindingsServiceOverride(),
 				...getLanguagesServiceOverride(),

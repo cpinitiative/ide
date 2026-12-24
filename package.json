@@ -46,6 +46,7 @@
 		"@codemirror/lang-java": "^6.0.1",
 		"@codemirror/lang-python": "^6.1.7",
 		"@codingame/monaco-vscode-api": "41.0.0",
+		"@codingame/monaco-vscode-bulk-edit-service-override": "41.0.0",
 		"@codingame/monaco-vscode-configuration-service-override": "41.0.0",
 		"@codingame/monaco-vscode-cpp-default-extension": "41.0.0",
 		"@codingame/monaco-vscode-java-default-extension": "41.0.0",
