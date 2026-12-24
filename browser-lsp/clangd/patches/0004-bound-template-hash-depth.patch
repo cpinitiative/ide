@@ -1,0 +1,31 @@
+Bound the depth of template argument hashes in the PCH writer.
+
+Without it the work is exponential: a dozen nested map<> aliases exhaust memory.
+
+--- a/clang/lib/Serialization/TemplateArgumentHasher.cpp
++++ b/clang/lib/Serialization/TemplateArgumentHasher.cpp
+@@ -23,6 +23,8 @@
+ 
+ class TemplateArgumentHasher {
+   llvm::FoldingSetNodeID ID;
++  static constexpr unsigned MaxDepth = 3;
++  unsigned Depth = 0;
+ 
+ public:
+   TemplateArgumentHasher() = default;
+@@ -190,8 +192,15 @@
+     if (FD->getTemplateSpecializationArgs())
+       Args = FD->getTemplateSpecializationArgs()->asArray();
+ 
++  // Each level of nested containers repeats its element type several times, e.g.
++  // in the allocator, so the work grows exponentially with depth. Ignoring the
++  // innermost arguments merely causes some collisions.
++  if (Depth == MaxDepth)
++    return;
++  ++Depth;
+   for (auto &TA : Args)
+     AddTemplateArgument(TA);
++  --Depth;
+ }
+ 
+ void TemplateArgumentHasher::AddQualType(QualType T) {

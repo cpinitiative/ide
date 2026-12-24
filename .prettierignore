@@ -2,3 +2,8 @@
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
+
+# Built language servers, see browser-lsp/README.md
+/static/lsp
+/browser-lsp/*/.cache
+/browser-lsp/*/.build

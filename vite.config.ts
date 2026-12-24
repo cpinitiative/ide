@@ -20,5 +20,10 @@ export default defineConfig({
 
 	worker: {
 		format: 'es'
+	},
+
+	server: {
+		// src/lib/lsp/browserServers.ts reads the versions of the servers from here
+		fs: { allow: ['browser-lsp'] }
 	}
 });

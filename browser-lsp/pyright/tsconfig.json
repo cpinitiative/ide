@@ -1,0 +1,23 @@
+{
+	// For editors and `npm run check`, which ignores complaints about upstream's own files: those
+	// are meant for other compiler options. esbuild does the actual compiling.
+	"compilerOptions": {
+		"target": "es2022",
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"customConditions": ["browser"],
+		"lib": ["es2023", "webworker", "webworker.iterable"],
+		"types": ["node"],
+		"strict": true,
+		"noImplicitOverride": true,
+		"noEmit": true,
+		"esModuleInterop": true,
+		"resolveJsonModule": true,
+		"skipLibCheck": true,
+		"preserveSymlinks": true,
+		"paths": {
+			"pyright-internal/*": ["./.cache/pyright-1.1.414/packages/pyright-internal/src/*"]
+		}
+	},
+	"include": ["src"]
+}

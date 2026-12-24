@@ -44,7 +44,7 @@ You can update the Firebase configuration (if you want to use a custom firebase 
 - Realtime collaboration with [YJS](https://github.com/yjs/yjs)
 - Codingame's VSCode / Monaco Editor (desktop)
 - Codemirror 6 Editor (mobile)
-- Code intellisense with [LSP servers running on Modal](https://github.com/cpinitiative/ide-lsp-modal)
+- Code intellisense with language servers that run in the browser ([`browser-lsp/`](browser-lsp/README.md)), or [on Modal](https://github.com/cpinitiative/ide-lsp-modal) where that isn't possible
 - Svelte 5 and SvelteKit
 - Tailwind CSS 4
 - Firebase Realtime Database
