@@ -17,6 +17,7 @@ This should be a "dumb", self-contained component that only contains UI logic.
 		inputPane,
 		outputPane,
 		layout,
+		mobileActiveTab = $bindable(),
 		theme
 	}: {
 		navbar: any;
@@ -24,6 +25,7 @@ This should be a "dumb", self-contained component that only contains UI logic.
 		inputPane: any;
 		outputPane: any;
 		layout: 'mobile' | 'desktop';
+		mobileActiveTab: 'main' | 'inputOutput';
 		theme: string;
 	} = $props();
 
@@ -48,8 +50,6 @@ This should be a "dumb", self-contained component that only contains UI logic.
 
 		return () => split.destroy();
 	});
-
-	let mobileActiveTab = $state<'main' | 'inputOutput'>('main');
 </script>
 
 <div class="h-full overflow-x-hidden" data-theme={theme}>

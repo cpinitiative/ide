@@ -1,12 +1,12 @@
 <script module lang="ts">
-	import { isExecuteResponse, type CommandOutput, type ExecuteResponse, type FileData, type FileSettings, type JudgeResponse, type USACOJudgeSubmissionResult, type UserData } from '$lib/types';
+	import { isExecuteResponse, type CommandOutput, type ExecuteResponse, type FileData, type FileSettings, type JudgeResponse, type ProblemData, type USACOJudgeSubmissionResult, type UserData } from '$lib/types';
 
 	export type JudgeState = {
 		isRunning: boolean;
 		compileResult: CommandOutput | null;
 		executeResult: ExecuteResponse | USACOJudgeSubmissionResult | null;
-		// The USACO problem that was last submitted to.
-		problemId?: number;
+		// The last submission to a problem. It stays when the code is run.
+		submission?: USACOJudgeSubmissionResult & { problemId: ProblemData['id'] };
 	};
 </script>
 <script lang="ts">
@@ -25,9 +25,10 @@
 	import EditorLoadingPlaceholder from '$lib/components/editor/EditorLoadingPlaceholder.svelte';
 	import { computePermission } from '$lib/utils';
 	import { updateProfile } from 'firebase/auth';
-	import { type Component, onMount } from 'svelte';
+	import { type Component, onMount, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import USACOJudgePane from './USACOJudgePane.svelte';
+	import TestPane from './TestPane.svelte';
 	const { fileData, userData }: { fileData: FileData; userData: UserData } = $props();
 
 	let mainEditor: RealtimeEditor | undefined = $state(undefined);
@@ -37,6 +38,8 @@
 
 	let inputPaneTab: 'input' | 'judge' = $state(fileData.settings.problem ? 'judge' : 'input');
 	let outputPaneTab = $state('stdout');
+	let mainPaneTab: 'code' | 'test' = $state('code');
+	let mobileActiveTab: 'main' | 'inputOutput' = $state('main');
 
 	// Leave the judge if the problem is removed, which another user can do too.
 	$effect(() => {
@@ -49,6 +52,31 @@
 		isRunning: false,
 		compileResult: null,
 		executeResult: null
+	});
+
+	const problemId = $derived(fileData.settings.problem?.id);
+	// The problem can be changed in the settings. Only show results for the current one.
+	const submission = $derived(
+		judgeState.submission?.problemId === problemId ? judgeState.submission : undefined
+	);
+
+	// The test that is open in a tab next to the code.
+	let openTestNumber: number | null = $state(null);
+
+	const onOpenTest = (number: number) => {
+		openTestNumber = number;
+		mainPaneTab = 'test';
+		mobileActiveTab = 'main';
+	};
+
+	const closeTest = () => {
+		openTestNumber = null;
+		mainPaneTab = 'code';
+	};
+
+	// Close the test if the problem is changed or removed, which another user can do too.
+	$effect(() => {
+		if (!submission) closeTest();
 	});
 
 	const firebaseUser = $derived.by(() => {
@@ -176,10 +204,11 @@
 				return 'Error';
 			}
 		} else if (judgeState.executeResult) {
+			const result = judgeState.executeResult.test_cases[(openTestNumber ?? 1) - 1];
 			if (outputPaneTab === 'stdout') {
-				return judgeState.executeResult.test_cases[0]?.stdout ?? '';
+				return result?.stdout ?? '';
 			} else if (outputPaneTab === 'stderr') {
-				return judgeState.executeResult.test_cases[0]?.stderr ?? '';
+				return result?.stderr ?? '';
 			} else {
 				return 'Error';
 			}
@@ -202,7 +231,8 @@
 		} else if (shortcutName === 'new-file') {
 			onNewFile();
 		} else if (shortcutName === 'focus-main') {
-			mainEditor?.focus?.();
+			mainPaneTab = 'code';
+			tick().then(() => mainEditor?.focus?.());
 		} else if (shortcutName === 'focus-input') {
 			if (inputPaneTab === 'input') inputEditor?.focus?.();
 		} else if (shortcutName === 'focus-output') {
@@ -239,7 +269,17 @@
 	const inlayHints = $derived(userData.inlayHints);
 </script>
 
-<Layout layout={useMobileLayout.current ? 'mobile' : 'desktop'} theme={userData.theme}>
+<Layout
+	layout={useMobileLayout.current ? 'mobile' : 'desktop'}
+	bind:mobileActiveTab={
+		() => mobileActiveTab,
+		(tab) => {
+			mobileActiveTab = tab;
+			mainPaneTab = 'code'; // The button is called "Code", so it leaves an open test.
+		}
+	}
+	theme={userData.theme}
+>
 	{#snippet navbar()}
 		<IDENavbar showViewOnlyMessage={isReadOnly} theme={userData.theme}>
 			{#snippet fileMenu()}
@@ -265,20 +305,39 @@
 	{/snippet}
 
 	{#snippet mainPane()}
-		<RealtimeEditor
-			documentId={mainDocumentId}
-			{userId}
-			{language}
-			{compilerOptions}
-			{editorMode}
-			{theme}
-			{tabSize}
-			{inlayHints}
-			Editor={PrimaryEditor}
-			bind:this={mainEditor}
-			readOnly={isReadOnly}
-			onShortcut={handleShortcut}
-		/>
+		<TabbedPane
+			tabs={openTestNumber ? { code: 'Code', test: `Test ${openTestNumber}` } : {}}
+			bind:activeTab={mainPaneTab}
+			onClose={closeTest}
+			theme={userData.theme}
+		>
+			<!-- The editor is only hidden, so that it keeps its cursor and undo history. -->
+			<div class="h-full" class:hidden={mainPaneTab !== 'code'}>
+				<RealtimeEditor
+					documentId={mainDocumentId}
+					{userId}
+					{language}
+					{compilerOptions}
+					{editorMode}
+					{theme}
+					{tabSize}
+					{inlayHints}
+					Editor={PrimaryEditor}
+					bind:this={mainEditor}
+					readOnly={isReadOnly}
+					onShortcut={handleShortcut}
+				/>
+			</div>
+			{#if openTestNumber && problemId && submission}
+				<div class="h-full" class:hidden={mainPaneTab !== 'test'}>
+					<TestPane
+						{problemId}
+						number={openTestNumber}
+						result={submission.test_cases[openTestNumber - 1]}
+					/>
+				</div>
+			{/if}
+		</TabbedPane>
 	{/snippet}
 
 	{#snippet inputPane()}
@@ -303,7 +362,14 @@
           onShortcut={handleShortcut}
 				/>
 			{:else if fileData.settings.problem}
-				<USACOJudgePane {fileData} {mainEditor} bind:judgeState={judgeState} />
+				<USACOJudgePane
+					{fileData}
+					{mainEditor}
+					bind:judgeState
+					bind:outputPaneTab
+					results={submission?.test_cases}
+					{onOpenTest}
+				/>
 			{/if}
 		</TabbedPane>
 	{/snippet}
