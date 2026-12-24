@@ -18,23 +18,24 @@
 	const isSubmitted = $derived(judgeState.problemId === problem.id);
 
 	function onSubmit() {
-		if (!mainEditor) {
-			console.warn('No main editor found');
+		judgeState.compileResult = null;
+		judgeState.executeResult = null;
+		judgeState.problemId = problem.id;
+		const code = mainEditor?.getValue();
+		if (code === undefined) {
+			errorMessage = "The editor hasn't loaded yet. Wait a moment or reload the page.";
 			return;
 		}
 
 		errorMessage = null;
 		judgeState.isRunning = true;
-		judgeState.compileResult = null;
-		judgeState.executeResult = null;
-		judgeState.problemId = problem.id;
 		let source = new SSE('https://thecodingwizard--usaco-judge-fastapi-app.modal.run/judge', {
 			headers: {
 				'Content-Type': 'application/json'
 			},
 			payload: JSON.stringify({
 				problem_id: problem.id,
-				source_code: mainEditor.getValue(),
+				source_code: code,
 				compiler_options: fileData.settings.compilerOptions[fileData.settings.language],
 				// TODO: de-duplicate this with `judge.ts`.
 				language: fileData.settings.language === 'java' ? 'java21' : fileData.settings.language === 'py' ? 'py12' : 'cpp'
