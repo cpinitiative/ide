@@ -7,3 +7,6 @@ yarn.lock
 /static/lsp
 /browser-lsp/*/.cache
 /browser-lsp/*/.build
+
+# Copied from cpinitiative/usaco-problems, see src/lib/usaco.ts
+/src/lib/usaco-problems.json

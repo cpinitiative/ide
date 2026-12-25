@@ -174,7 +174,8 @@
 
 	let editor: any | undefined = $state(undefined);
 	export const getValue = () => {
-		return editor?.getValue();
+		// The placeholder that is shown while the editor loads doesn't have a value.
+		return editor?.getValue?.();
 	};
 
 	let isSynced = $derived(connectionStatus !== 'connecting');

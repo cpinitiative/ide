@@ -106,6 +106,8 @@ export interface ExecuteResponse {
 export interface JudgeTestCaseResponse extends ExecuteResponse {
 	test_case: number;
 	total_test_cases: number;
+	// Says what's wrong with a wrong answer.
+	message?: string;
 }
 
 export interface USACOJudgeSubmissionResult {

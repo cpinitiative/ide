@@ -7,9 +7,16 @@
 	import User from 'lucide-svelte/icons/user';
 	import Server from 'lucide-svelte/icons/server';
 	import X from 'lucide-svelte/icons/x';
-	import { LANGUAGES, type FileSettings, type Language, type UserData } from '$lib/types';
+	import {
+		LANGUAGES,
+		type FileSettings,
+		type Language,
+		type ProblemData,
+		type UserData
+	} from '$lib/types';
 	import type { User as FirebaseUser } from 'firebase/auth';
 	import TextField from './TextField.svelte';
+	import USACOProblemSelector from './USACOProblemSelector.svelte';
 
 	const {
 		elements: { overlay, content, title, close, portalled },
@@ -40,6 +47,9 @@
 	let selectedLanguage: Language = $state(fileSettings.language);
 	let ioMethod: 'stdio' | 'fileio' = $state(fileSettings.fileIOName ? 'fileio' : 'stdio');
 	let fileName: string = $state(fileSettings.fileIOName || fileSettings.workspaceName || '');
+	// The problem picked in this dialog (null if it was cleared), or undefined if it wasn't changed.
+	let newProblem: ProblemData | null | undefined = $state(undefined);
+	const selectedProblem = $derived(newProblem === undefined ? fileSettings.problem : newProblem);
 
 	// Use semantic CSS variables for consistent theming
 	const inactiveTabClasses = 'border-transparent text-[var(--color-text-secondary)] hover:border-[var(--color-bg-border-primary)] hover:text-[var(--color-text-primary)]';
@@ -68,7 +78,9 @@
 			workspaceName: formData.get('workspaceName') as string,
 			language: formData.get('language') as Language,
 			defaultPermission: formData.get('defaultPermission') as 'READ_WRITE' | 'READ' | 'PRIVATE',
-			fileIOName: ioMethod === 'fileio' ? fileName : null
+			fileIOName: ioMethod === 'fileio' ? fileName : null,
+			// Firebase doesn't store null, so the problem of a file without one is undefined.
+			problem: selectedProblem ?? null
 		};
 		newFileSettings.compilerOptions[newFileSettings.language] = formData.get(
 			'compiler_options'
@@ -84,6 +96,7 @@
 		selectedLanguage = fileSettings.language;
 		ioMethod = fileSettings.fileIOName ? 'fileio' : 'stdio';
 		fileName = fileSettings.fileIOName || fileSettings.workspaceName || '';
+		newProblem = undefined;
 		meltUiOpen.set(true);
 		activeTab = 'workspace';
 	};
@@ -95,7 +108,7 @@
 		class="no-scrollbar fixed inset-0 z-10 overflow-y-scroll"
 		data-theme={userData.theme}
 	>
-		<div class="flex min-h-full items-end justify-center pt-4 pb-20 text-center sm:block sm:p-0">
+		<div class="flex min-h-full items-start justify-center pt-4 pb-20 text-center sm:block sm:p-0">
 			<div
 				use:melt={$overlay}
 				class="fixed inset-0 bg-black/75 transition-opacity"
@@ -216,6 +229,14 @@
 							options={{ light: 'Light', dark: 'Dark', 'huacat-pink': 'Huacat Pink' }}
 						/>
 					</div>
+
+					<!-- Only mounted on its own tab, since it downloads the problems. -->
+					{#if activeTab === 'judge'}
+						<USACOProblemSelector
+							bind:problem={() => selectedProblem, (problem) => (newProblem = problem)}
+							readonly={!(userPermission === 'OWNER' || userPermission === 'READ_WRITE')}
+						/>
+					{/if}
 
 					<div class:hidden={activeTab !== 'judge'}>
 						<div class="mb-2 font-medium">File I/O</div>

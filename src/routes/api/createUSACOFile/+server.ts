@@ -1,24 +1,17 @@
 import firebaseApp from '$lib/server/firebaseAdmin';
 import type { ProblemData } from '$lib/types';
+import { toProblemData, USACO_PROBLEMS_URL } from '$lib/usaco';
 import { json } from '@sveltejs/kit';
 import { getAuth } from 'firebase-admin/auth';
 import { getDatabase, ServerValue } from 'firebase-admin/database';
 
 async function fetchProblemData(problemID: string): Promise<ProblemData | null> {
-	const response = await fetch(
-		'https://raw.githubusercontent.com/cpinitiative/usaco-problems/main/problems.json'
-	);
+	const response = await fetch(USACO_PROBLEMS_URL);
 	const data = await response.json();
 	if (!data[problemID]) {
 		return null;
 	}
-	const problem = data[problemID];
-	const problemData = {
-		...problem,
-		source: problem.source.sourceString,
-		title: problem.title.titleString
-	};
-	return problemData;
+	return toProblemData(data[problemID]);
 }
 
 export async function POST({ request }) {
