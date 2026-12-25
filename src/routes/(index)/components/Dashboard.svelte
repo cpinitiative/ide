@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { ref, onValue, orderByChild, query, set } from 'firebase/database';
-	import { authState, getUserData, signInWithGoogle, signOut } from '$lib/firebase/firebase.svelte';
+	import {
+		authState,
+		getUserData,
+		signInWithGithub,
+		signInWithGoogle,
+		signOut
+	} from '$lib/firebase/firebase.svelte';
 	import { database } from '$lib/firebase/firebase.svelte';
 	import type { UserFile } from '$lib/types';
 	import { isFirebaseId } from '$lib/utils';
@@ -53,19 +59,25 @@
 	});
 
 	let confirmOverrideAuthDialog: ConfirmOverrideAuthDialog | undefined = $state(undefined);
-	const onSignIn = () => {
-		signInWithGoogle(async () => {
-			let override = (await confirmOverrideAuthDialog?.open()) ?? false;
-			return override;
-		});
+	const confirmDataOverride = async () => {
+		let override = (await confirmOverrideAuthDialog?.open()) ?? false;
+		return override;
+	};
+	const onSignInWithGoogle = () => {
+		signInWithGoogle(confirmDataOverride);
+	};
+	const onSignInWithGithub = () => {
+		signInWithGithub(confirmDataOverride);
 	};
 	const onUpdateShowHiddenFiles = (newValue: string) => {
 		if (userData.showHiddenFiles === newValue) return;
 		if (firebaseUser && firebaseUser.uid) {
-			set(ref(database, `users/${firebaseUser.uid}/data/showHiddenFiles`), newValue as 'yes' | 'no')
-				.catch((error) => {
-					alert('Error updating Show Hidden Files preference: ' + error);
-				});
+			set(
+				ref(database, `users/${firebaseUser.uid}/data/showHiddenFiles`),
+				newValue as 'yes' | 'no'
+			).catch((error) => {
+				alert('Error updating Show Hidden Files preference: ' + error);
+			});
 		}
 	};
 </script>
@@ -74,27 +86,54 @@
 	<div class="flex items-center space-x-4">
 		<a
 			href="/new"
-			class="inline-flex items-center rounded-md border border-transparent px-4 py-2 text-base font-medium text-white shadow-sm bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] focus:ring-2 focus:ring-[var(--color-primary-focus)] focus:ring-offset-2 focus:ring-offset-[var(--color-bg-primary)] focus:outline-none"
+			class="inline-flex items-center rounded-md border border-transparent bg-[var(--color-primary)] px-4 py-2 text-base font-medium text-white shadow-sm hover:bg-[var(--color-primary-hover)] focus:ring-2 focus:ring-[var(--color-primary-focus)] focus:ring-offset-2 focus:ring-offset-[var(--color-bg-primary)] focus:outline-none"
 		>
 			Create New File
 		</a>
 	</div>
 
-	{#if firebaseUser.isAnonymous}
-		<div class="mt-6 text-[var(--color-text-secondary)]">
-			Not signed in.{' '}
+	{#if authState.isAnonymous}
+		<div
+			class="mt-6 flex flex-wrap items-center gap-x-1 gap-y-1 text-[var(--color-text-secondary)]"
+		>
+			<span>Not signed in.</span>
 			<button
-				class="cursor-pointer p-1 leading-none underline transition text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-primary)] focus:outline-none"
-				onclick={onSignIn}
+				class="cursor-pointer p-1 leading-none text-[var(--color-text-primary)] underline transition hover:bg-[var(--color-bg-hover-primary)] focus:outline-none"
+				onclick={onSignInWithGoogle}
 			>
-				Sign in now
+				Sign in with Google
+			</button>
+			<span>or</span>
+			<button
+				class="cursor-pointer p-1 leading-none text-[var(--color-text-primary)] underline transition hover:bg-[var(--color-bg-hover-primary)] focus:outline-none"
+				onclick={onSignInWithGithub}
+			>
+				Sign in with GitHub
 			</button>
 		</div>
 	{:else}
-		<div class="mt-6 text-[var(--color-text-secondary)]">
-			Signed in as {firebaseUser.displayName}.
+		<div
+			class="mt-6 flex flex-wrap items-center gap-x-1 gap-y-1 text-[var(--color-text-secondary)]"
+		>
+			<span>Signed in as {authState.displayName}.</span>
+			{#if !authState.providerIds.includes('google.com')}
+				<button
+					class="cursor-pointer p-1 leading-none text-[var(--color-text-primary)] underline transition hover:bg-[var(--color-bg-hover-primary)] focus:outline-none"
+					onclick={onSignInWithGoogle}
+				>
+					Link Google
+				</button>
+			{/if}
+			{#if !authState.providerIds.includes('github.com')}
+				<button
+					class="cursor-pointer p-1 leading-none text-[var(--color-text-primary)] underline transition hover:bg-[var(--color-bg-hover-primary)] focus:outline-none"
+					onclick={onSignInWithGithub}
+				>
+					Link GitHub
+				</button>
+			{/if}
 			<button
-				class="cursor-pointer p-1 leading-none underline transition text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-primary)] focus:outline-none"
+				class="cursor-pointer p-1 leading-none text-[var(--color-text-primary)] underline transition hover:bg-[var(--color-bg-hover-primary)] focus:outline-none"
 				onclick={signOut}
 			>
 				Sign Out
@@ -114,7 +153,7 @@
 			yes: 'Yes',
 			no: 'No'
 		}}
-		onchange={(e) => (onUpdateShowHiddenFiles(e))}
+		onchange={(e) => onUpdateShowHiddenFiles(e)}
 	/>
 	<div class="h-6"></div>
 

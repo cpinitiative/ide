@@ -1,17 +1,22 @@
 <script lang="ts" module>
-	import { initializeApp } from 'firebase/app';
+	import { initializeApp, type FirebaseError } from 'firebase/app';
 	import { getAnalytics } from 'firebase/analytics';
 	import { connectDatabaseEmulator, getDatabase } from 'firebase/database';
 	import {
 		connectAuthEmulator,
+		getAdditionalUserInfo,
 		getAuth,
+		GithubAuthProvider,
 		GoogleAuthProvider,
 		linkWithPopup,
 		signInAnonymously,
 		signInWithCredential,
 		signInWithPopup,
 		updateProfile,
-		type User
+		type AuthCredential,
+		type AuthProvider,
+		type User,
+		type UserCredential
 	} from 'firebase/auth';
 	import animals from './animals';
 	import { getContext, onMount } from 'svelte';
@@ -47,50 +52,152 @@
 
 	export let authState: {
 		firebaseUser: User | null;
+		isAnonymous: boolean;
+		displayName: string | null;
+		providerIds: string[];
 	} = $state({
-		firebaseUser: null
+		firebaseUser: null,
+		isAnonymous: true,
+		displayName: null,
+		providerIds: []
 	});
 
+	const syncAuthState = (user: User | null) => {
+		authState.firebaseUser = user;
+		authState.isAnonymous = user ? user.isAnonymous : true;
+		authState.displayName = user?.displayName ?? null;
+		authState.providerIds = user ? user.providerData.map((p) => p.providerId) : [];
+	};
+
+	const isAnonymousPlaceholderName = (name: string | null | undefined) =>
+		!!name && name.startsWith('Anonymous ') && animals.includes(name.slice('Anonymous '.length));
+
+	const getProviderDisplayName = (result: UserCredential, providerId: string): string | null => {
+		if (providerId === GithubAuthProvider.PROVIDER_ID) {
+			const additionalInfo = getAdditionalUserInfo(result);
+			const profileLogin =
+				typeof additionalInfo?.profile?.login === 'string'
+					? additionalInfo.profile.login.trim()
+					: '';
+			const username = additionalInfo?.username?.trim() || profileLogin;
+			if (username) return username;
+		}
+		const providerDisplayName =
+			result.user.providerData.find((p) => p.providerId === providerId)?.displayName ||
+			result.user.providerData[0]?.displayName ||
+			null;
+		return providerDisplayName?.trim() || null;
+	};
+
+	const applyProviderDisplayName = async (
+		result: UserCredential,
+		providerId: string,
+		force: boolean
+	) => {
+		if (!force && result.user.displayName && !isAnonymousPlaceholderName(result.user.displayName)) {
+			return;
+		}
+		const newName = getProviderDisplayName(result, providerId);
+		if (newName && newName !== result.user.displayName) {
+			await updateProfile(result.user, { displayName: newName });
+		}
+	};
+
 	/**
-	 * Opens a popup to sign in with Google.
+	 * Opens a popup to sign in with an OAuth provider, linking the anonymous user
+	 * or switching accounts after user confirmation if already in use.
 	 */
-	export const signInWithGoogle = (confirmDataOverride: () => Promise<boolean>) => {
+	const signInWithProvider = (
+		provider: AuthProvider,
+		credentialFromError: (error: FirebaseError) => AuthCredential | null,
+		confirmDataOverride: () => Promise<boolean>
+	) => {
 		if (!authState.firebaseUser) {
 			throw new Error(
-				'Firebase user is null. Make sure authState.isLoading() is false before calling signInWithGoogle().'
+				'Firebase user is null. Make sure authState.isLoading() is false before calling signIn().'
 			);
 		}
 
-		const provider = new GoogleAuthProvider();
+		const handleSignInError = (error: FirebaseError) => {
+			if (
+				error.code === 'auth/popup-closed-by-user' ||
+				error.code === 'auth/cancelled-popup-request'
+			) {
+				return;
+			}
+			if (
+				error.code === 'auth/account-exists-with-different-credential' ||
+				error.code === 'auth/email-already-in-use'
+			) {
+				alert(
+					'An account already exists with this email address using a different sign-in provider (such as Google or GitHub). Please sign in with that provider first, then link this sign-in method from your dashboard.'
+				);
+				return;
+			}
+			alert('Error signing in: ' + error.code + ' ' + error.message);
+		};
 
 		if (PUBLIC_USE_FIREBASE_EMULATORS === 'true') {
 			// Note: for some reason firebase emulator does not work with `linkWithPopup`
 			// so we're just going to always sign up with popup instead.
-			signInWithPopup(auth, provider);
+			signInWithPopup(auth, provider)
+				.then(async (result) => {
+					await applyProviderDisplayName(result, provider.providerId, false);
+					syncAuthState(result.user);
+				})
+				.catch(handleSignInError);
 		} else {
+			const wasAnonymous = authState.firebaseUser.isAnonymous;
 			linkWithPopup(authState.firebaseUser, provider)
-				.then((result) => {
+				.then(async (result) => {
 					// linked successfully
-					const newName = result.user.providerData[0].displayName;
-					if (newName) updateProfile(result.user, { displayName: newName }); // update displayName in case it changed
+					await applyProviderDisplayName(result, provider.providerId, wasAnonymous);
+					syncAuthState(result.user);
 				})
 				.catch((error) => {
 					if (error.code === 'auth/credential-already-in-use') {
 						// User already has an account. Sign in to that account and override our data.
 						confirmDataOverride().then((override) => {
 							if (override) {
-								const credential = GoogleAuthProvider.credentialFromError(error);
+								const credential = credentialFromError(error);
 								if (!credential) {
 									throw new Error('No credential found in error');
 								}
-								signInWithCredential(auth, credential);
+								signInWithCredential(auth, credential)
+									.then(async (result) => {
+										await applyProviderDisplayName(result, provider.providerId, false);
+										syncAuthState(result.user);
+									})
+									.catch(handleSignInError);
 							}
 						});
 					} else {
-						throw error;
+						handleSignInError(error);
 					}
 				});
 		}
+	};
+
+	/**
+	 * Opens a popup to sign in with Google.
+	 */
+	export const signInWithGoogle = (confirmDataOverride: () => Promise<boolean>) => {
+		signInWithProvider(
+			new GoogleAuthProvider(),
+			GoogleAuthProvider.credentialFromError,
+			confirmDataOverride
+		);
+	};
+
+	/**
+	 * Opens a popup to sign in with GitHub.
+	 */
+	export const signInWithGithub = (confirmDataOverride: () => Promise<boolean>) => {
+		signInWithProvider(
+			new GithubAuthProvider(),
+			GithubAuthProvider.credentialFromError,
+			confirmDataOverride
+		);
 	};
 
 	/**
@@ -124,12 +231,17 @@
 	setContext(USER_DATA_KEY, userData);
 	onMount(() => {
 		let unsubscribeUserData: () => void = () => {};
+		const unsubscribeIdToken = auth.onIdTokenChanged((user) => {
+			if (user && authState.firebaseUser?.uid === user.uid) {
+				syncAuthState(user);
+			}
+		});
 		const unsubscribeAuth = auth.onAuthStateChanged((user) => {
 			// clean up existing any listener
 			unsubscribeUserData();
 			unsubscribeUserData = () => {};
 			if (!user) {
-				authState.firebaseUser = null;
+				syncAuthState(null);
 				// a deep copy here is necessary so reference isn't changed
 				// @ts-expect-error both userData and defaultData are the same type, so this is fine
 				for (const key in defaultData) userData[key] = defaultData[key];
@@ -150,10 +262,10 @@
 							alert('Error updating profile: ' + errorCode + ' ' + errorMessage);
 						})
 						.then(() => {
-							authState.firebaseUser = user;
+							syncAuthState(user);
 						});
 				} else {
-					authState.firebaseUser = user;
+					syncAuthState(user);
 				}
 
 				// Set up user data listener when authenticated
@@ -189,10 +301,7 @@
 						) {
 							userData.defaultLanguage = data.defaultLanguage;
 						}
-						if (
-							data.showHiddenFiles === 'yes' ||
-							data.showHiddenFiles === 'no'
-						) {
+						if (data.showHiddenFiles === 'yes' || data.showHiddenFiles === 'no') {
 							userData.showHiddenFiles = data.showHiddenFiles;
 						}
 					}
@@ -202,6 +311,7 @@
 
 		return () => {
 			unsubscribeUserData();
+			unsubscribeIdToken();
 			unsubscribeAuth();
 		};
 	});
