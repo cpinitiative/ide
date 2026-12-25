@@ -1,116 +1,88 @@
-<script lang="ts" module>
-	import * as monaco from 'monaco-editor';
-</script>
-
+<!-- A plain text editor for the program's input, its output and scribbles. -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { YjsInfo } from '../RealtimeEditor.svelte';
-
+	import * as monaco from 'monaco-editor';
 	import { MonacoBinding } from 'y-monaco';
-
-	import '@codingame/monaco-vscode-cpp-default-extension';
-	import '@codingame/monaco-vscode-python-default-extension';
-	import '@codingame/monaco-vscode-java-default-extension';
-
-	import { baseEditorOptions } from './utils';
+	import type { EditorProps } from '../RealtimeEditor.svelte';
+	import { initMonaco } from './setup';
 	import { useYjsUndo } from './undo';
-	import type { Language } from '$lib/types';
-	import { mainMonacoState } from './MainMonacoEditor.svelte';
-
-	let editorElement: HTMLElement;
 
 	let {
-		language = 'plaintext',
 		readOnly = false,
 		value,
+		theme = 'dark',
 		yjsInfo,
-		onShortcut,
-	}: {
-		language?: Language | 'plaintext';
-		readOnly?: boolean;
+		onShortcut
+	}: Pick<
+		EditorProps,
+		'language' | 'readOnly' | 'editorMode' | 'theme' | 'yjsInfo' | 'onShortcut'
+	> & {
 		value?: string;
-		yjsInfo?: YjsInfo;
-		// Ignored: Only the main editor can configure the global editor mode
-		editorMode?: 'normal' | 'vim';
-		onShortcut?: (name: string) => void;
 	} = $props();
 
-	let editor: monaco.editor.IStandaloneCodeEditor | null = $state.raw(null);
+	let editorElement: HTMLElement;
+	let editor: monaco.editor.IStandaloneCodeEditor | undefined = $state.raw();
 
+	// Before the next effect, so that it also ends before the editor disposes its model.
 	$effect(() => {
-		if (!mainMonacoState.isMonacoInitialized) {
-			// Main editor must be initialized before secondary editors
-			return;
-		}
-
-		editor = monaco.editor.create(
-			// the editor element changes when the main editor is initialized
-			// we want to ignore this change
-			untrack(() => editorElement),
-			{
-				...baseEditorOptions,
-				language
-			}
+		if (!editor || !yjsInfo) return;
+		const binding = new MonacoBinding(
+			yjsInfo.text,
+			editor.getModel()!,
+			new Set([editor]),
+			yjsInfo.awareness
 		);
-
-		let yjsMonacoBinding: MonacoBinding | null = null;
-		let disposeYjsUndo: (() => void) | null = null;
-		if (yjsInfo) {
-			// we set editor above, so we need to untrack it here.
-			// no other effect other than this one should mutate editor.
-			let tmpEditor = untrack(() => editor!);
-			yjsMonacoBinding = new MonacoBinding(
-				yjsInfo.text,
-				tmpEditor.getModel()!,
-				new Set([tmpEditor]),
-				yjsInfo.awareness
-			);
-			disposeYjsUndo = useYjsUndo(tmpEditor, yjsInfo.text, yjsMonacoBinding);
-		}
-
+		const disposeUndo = useYjsUndo(editor, yjsInfo.text, binding);
 		return () => {
-			if (!editor) {
-				throw new Error('Editor should be initialized before disposing');
-			}
-
-			disposeYjsUndo?.();
-			yjsMonacoBinding?.destroy();
-			editor.dispose();
-			editor = null;
+			disposeUndo();
+			binding.destroy();
 		};
 	});
 
 	$effect(() => {
-		if (!editor) return;
-
-		editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Digit1, () => onShortcut?.('focus-main'));
-		editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Digit2, () => onShortcut?.('focus-input'));
-		editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Digit3, () => onShortcut?.('focus-output'));
-
-		editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Numpad1, () => onShortcut?.('focus-main'));
-		editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Numpad2, () => onShortcut?.('focus-input'));
-		editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Numpad3, () => onShortcut?.('focus-output'));
-	});
-
-	$effect(() => {
-		if (!editor) return;
-		editor.updateOptions({
-			readOnly
+		let isDestroyed = false;
+		initMonaco(untrack(() => ({ theme, tabSize: 4 }))).then(() => {
+			if (isDestroyed) return;
+			editor = monaco.editor.create(editorElement, {
+				value: untrack(() => value) ?? '',
+				language: 'plaintext',
+				glyphMargin: false,
+				automaticLayout: true
+			});
 		});
+		return () => {
+			isDestroyed = true;
+			editor?.dispose();
+			editor = undefined;
+		};
 	});
 
 	$effect(() => {
-		if (!editor || value === undefined) return;
-		editor.setValue(value);
+		editor?.updateOptions({ readOnly });
 	});
 
-	export const getValue = () => {
-		return editor?.getValue();
-	};
+	$effect(() => {
+		if (value !== undefined && editor && editor.getValue() !== value) editor.setValue(value);
+	});
 
-	export function focus() {
-		editor?.focus();
-	}
+	const { CtrlCmd } = monaco.KeyMod;
+	const { Digit1, Digit2, Digit3, Numpad1, Numpad2, Numpad3 } = monaco.KeyCode;
+	const shortcuts = [
+		['focus-main', 'Focus Main Editor', CtrlCmd | Digit1, CtrlCmd | Numpad1],
+		['focus-input', 'Focus Input Editor', CtrlCmd | Digit2, CtrlCmd | Numpad2],
+		['focus-output', 'Focus Output Editor', CtrlCmd | Digit3, CtrlCmd | Numpad3]
+	] as const;
+	$effect(() => {
+		for (const [id, label, ...keybindings] of shortcuts) {
+			editor?.addAction({ id, label, keybindings, run: () => onShortcut?.(id) });
+		}
+	});
+
+	export const getValue = () => editor?.getValue();
+	export const focus = () => editor?.focus();
 </script>
 
-<div bind:this={editorElement} class="h-full min-h-0 w-full bg-white dark:bg-monaco-editor-bg"></div>
+<div
+	bind:this={editorElement}
+	class="dark:bg-monaco-editor-bg h-full min-h-0 w-full bg-white"
+></div>
