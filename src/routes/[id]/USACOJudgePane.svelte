@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { isExecuteResponse, Verdict, type FileData, type JudgeTestCaseResponse } from '$lib/types';
+	import type { FileData, JudgeTestCaseResponse } from '$lib/types';
 	import USACOJudgeInterface from '$lib/components/USACOJudgeInterface.svelte';
+	import { getErrorDetail, USACO_JUDGE_URL } from '$lib/judge/usaco';
 	import { SSE } from 'sse.js';
 	import RealtimeEditor from '$lib/components/editor/RealtimeEditor.svelte';
 	import type { JudgeState } from './IDE.svelte';
@@ -9,18 +10,27 @@
 		fileData,
 		mainEditor,
 		// TODO: rethink whether it's a good idea to bind the entire judge state here.
-		judgeState = $bindable()
-	}: { fileData: FileData; mainEditor?: RealtimeEditor; judgeState: JudgeState } = $props();
+		judgeState = $bindable(),
+		outputPaneTab = $bindable(),
+		results,
+		onOpenTest
+	}: {
+		fileData: FileData;
+		mainEditor?: RealtimeEditor;
+		judgeState: JudgeState;
+		outputPaneTab: string;
+		/** Missing if the last submission wasn't to this problem. */
+		results?: (JudgeTestCaseResponse | null)[];
+		onOpenTest: (number: number) => void;
+	} = $props();
 
 	let problem = $derived(fileData.settings.problem!);
 	let errorMessage = $state<string | null>(null);
-	// The problem can be changed in the settings. Only show results for the current one.
-	const isSubmitted = $derived(judgeState.problemId === problem.id);
 
 	function onSubmit() {
 		judgeState.compileResult = null;
 		judgeState.executeResult = null;
-		judgeState.problemId = problem.id;
+		judgeState.submission = { problemId: problem.id, test_cases: [] };
 		const code = mainEditor?.getValue();
 		if (code === undefined) {
 			errorMessage = "The editor hasn't loaded yet. Wait a moment or reload the page.";
@@ -29,7 +39,7 @@
 
 		errorMessage = null;
 		judgeState.isRunning = true;
-		let source = new SSE('https://cpinitiative-claude--usaco-judge-fastapi-app.modal.run/judge', {
+		let source = new SSE(`${USACO_JUDGE_URL}/judge`, {
 			headers: {
 				'Content-Type': 'application/json'
 			},
@@ -49,40 +59,27 @@
 		source.onerror = (e: any) => {
 			console.error(e);
 			if (e.responseCode) {
-				errorMessage = `Status code ${e.responseCode}: ${getDetail(e.data)}`;
+				errorMessage = `Status code ${e.responseCode}: ${getErrorDetail(e.data)}`;
 			} else {
 				errorMessage = `Internal error: ${e.data}`;
 			}
 		};
 		source.addEventListener('compile', (e: any) => {
 			const data = JSON.parse(e.data);
-			// TODO: figure out how to auto-select compile output tab
 			judgeState.compileResult = data;
+			if (data.exit_code) outputPaneTab = 'compile_output';
+			else if (outputPaneTab === 'compile_output') outputPaneTab = 'stdout';
 		});
 		source.addEventListener('execute', (e: any) => {
 			const data = JSON.parse(e.data) as JudgeTestCaseResponse;
+			const submission = judgeState.submission!;
 
-			if (!judgeState.executeResult || isExecuteResponse(judgeState.executeResult)) {
-				judgeState.executeResult = {
-					test_cases: [],
-					verdict: undefined
-				};
+			while (submission.test_cases.length < data.total_test_cases) {
+				submission.test_cases.push(null);
 			}
-
-			while (judgeState.executeResult.test_cases.length < data.total_test_cases) {
-				judgeState.executeResult.test_cases.push(null);
-			}
-			judgeState.executeResult.test_cases[data.test_case] = data;
+			submission.test_cases[data.test_case] = data;
+			judgeState.executeResult = submission;
 		});
-	}
-
-	// The judge says in JSON why it refuses a submission. Errors from Modal itself are plain text.
-	function getDetail(body: string): string {
-		try {
-			return JSON.parse(body).detail;
-		} catch {
-			return body;
-		}
 	}
 
 	function onRunSamples() {
@@ -95,12 +92,11 @@
 
 <USACOJudgeInterface
 	{problem}
-	results={isSubmitted && judgeState.executeResult && !isExecuteResponse(judgeState.executeResult)
-		? judgeState.executeResult.test_cases
-		: undefined}
+	{results}
 	isLoading={judgeState.isRunning}
 	isDisabled={false}
 	{onSubmit}
 	{onRunSamples}
-	errorMessage={isSubmitted ? errorMessage : null}
+	{onOpenTest}
+	errorMessage={results ? errorMessage : null}
 />

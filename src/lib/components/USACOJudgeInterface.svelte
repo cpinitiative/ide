@@ -11,6 +11,7 @@
 		isDisabled,
 		onSubmit,
 		onRunSamples,
+		onOpenTest,
 		errorMessage
 	}: {
 		problem: ProblemData;
@@ -19,6 +20,7 @@
 		isDisabled: boolean;
 		onSubmit: () => void;
 		onRunSamples: () => void;
+		onOpenTest: (number: number) => void;
 		errorMessage: string | null;
 	} = $props();
 
@@ -97,11 +99,18 @@
 			{@const mistake = results.find((result) => result?.message)}
 			<div class="flex flex-wrap justify-center px-4 text-center">
 				{#each results as result, index}
-					{@render TestCase(result)}
+					{@render TestCase(result, index + 1)}
 				{/each}
 			</div>
 			{#if mistake}
-				<p class="p-4 text-sm text-red-500">Test {mistake.test_case + 1}: {mistake.message}</p>
+				{@const number = mistake.test_case + 1}
+				<p class="p-4 text-sm break-words whitespace-pre-wrap text-red-500">
+					<button
+						type="button"
+						class="text-[var(--color-link)] hover:underline"
+						onclick={() => onOpenTest(number)}>Test {number}</button
+					>: {mistake.message}
+				</p>
 			{/if}
 		{/if}
 	</div>
@@ -121,7 +130,7 @@
 	</button>
 </div>
 
-{#snippet TestCase(data: JudgeTestCaseResponse | null)}
+{#snippet TestCase(data: JudgeTestCaseResponse | null, number: number)}
 	{@const containerClasses =
 		data?.verdict === 'accepted'
 			? 'bg-green-600/50 border-green-600'
@@ -131,7 +140,14 @@
 					? 'bg-red-600/50 border-red-600'
 					: 'bg-[var(--color-bg-border-primary)] border-[var(--color-bg-border-primary)]'}
 	{@const textColor = data?.verdict === 'accepted' ? 'text-green-100' : data?.verdict === 'time_limit_exceeded' ? 'text-yellow-100' : 'text-red-100'}
-	<div class={`m-1 inline-block h-[60px] w-[70px] border ${containerClasses} relative`}>
+	<button
+		type="button"
+		class={`m-1 flex h-[60px] w-[70px] items-start justify-center border enabled:hover:brightness-110 ${containerClasses} relative`}
+		aria-label={`Test ${number}: ${data?.verdict?.replaceAll('_', ' ') ?? data?.message ?? 'no result'}`}
+		title="Show the input and output"
+		disabled={!data}
+		onclick={() => onOpenTest(number)}
+	>
 		<div
 			class={`flex items-center justify-center text-[2rem] font-bold ${textColor} font-[Arial] leading-6`}
 		>
@@ -158,5 +174,5 @@
 				{data.wall_time}s
 			</span>
 		{/if}
-	</div>
+	</button>
 {/snippet}
