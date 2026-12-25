@@ -16,7 +16,7 @@
 	} from '$lib/types';
 	import type { User as FirebaseUser } from 'firebase/auth';
 	import TextField from './TextField.svelte';
-	import USACOProblemSelector from './USACOProblemSelector.svelte';
+	import ProblemSelector from './ProblemSelector.svelte';
 
 	const {
 		elements: { overlay, content, title, close, portalled },
@@ -232,7 +232,7 @@
 
 					<!-- Only mounted on its own tab, since it downloads the problems. -->
 					{#if activeTab === 'judge'}
-						<USACOProblemSelector
+						<ProblemSelector
 							bind:problem={() => selectedProblem, (problem) => (newProblem = problem)}
 							readonly={!(userPermission === 'OWNER' || userPermission === 'READ_WRITE')}
 						/>

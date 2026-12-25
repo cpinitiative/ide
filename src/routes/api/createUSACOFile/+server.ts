@@ -1,18 +1,8 @@
 import firebaseApp from '$lib/server/firebaseAdmin';
-import type { ProblemData } from '$lib/types';
-import { toProblemData, USACO_PROBLEMS_URL } from '$lib/usaco';
+import { fetchProblem } from '$lib/problems';
 import { json } from '@sveltejs/kit';
 import { getAuth } from 'firebase-admin/auth';
 import { getDatabase, ServerValue } from 'firebase-admin/database';
-
-async function fetchProblemData(problemID: string): Promise<ProblemData | null> {
-	const response = await fetch(USACO_PROBLEMS_URL);
-	const data = await response.json();
-	if (!data[problemID]) {
-		return null;
-	}
-	return toProblemData(data[problemID]);
-}
 
 export async function POST({ request }) {
 	const { idToken, problemId, defaultPermission, language } = await request.json();
@@ -41,7 +31,7 @@ export async function POST({ request }) {
 	const uid = decodedToken.uid;
 	const displayName = decodedToken.name;
 
-	const problem = await fetchProblemData(problemId);
+	const problem = await fetchProblem(String(problemId));
 	if (problem === null) {
 		return json(
 			{

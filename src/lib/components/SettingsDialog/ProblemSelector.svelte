@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ProblemData } from '$lib/types';
-	import { getProblemIdFromURL, loadUSACOProblems, searchUSACOProblems } from '$lib/usaco';
+	import { getProblemIdFromURL, loadProblems, searchProblems } from '$lib/problems';
 
 	let {
 		problem = $bindable(),
@@ -12,12 +12,12 @@
 	let problems = $state.raw<ProblemData[] | null>(null);
 	let loadFailed = $state(false);
 
-	const results = $derived(problems ? searchUSACOProblems(problems, query) : []);
+	const results = $derived(problems ? searchProblems(problems, query) : []);
 	const urlProblemId = $derived(getProblemIdFromURL(query));
 
 	function load() {
 		loadFailed = false;
-		loadUSACOProblems().then(
+		loadProblems().then(
 			(loaded) => (problems = loaded),
 			(e) => {
 				console.error(e);
@@ -38,14 +38,14 @@
 
 <!-- The buttons in here disappear when they're pressed. They move the focus here so it isn't lost. -->
 <div bind:this={section} tabindex="-1" class="focus:outline-none">
-	<label for="usacoProblem" class="block font-medium text-[var(--color-text-primary)]">
-		USACO Problem
+	<label for="problem" class="block font-medium text-[var(--color-text-primary)]">
+		USACO or CSES Problem
 	</label>
 
 	{#if problem}
 		<div
 			class="mt-2 flex items-center justify-between text-sm text-[var(--color-text-primary)]"
-			data-testid="selected-usaco-problem"
+			data-testid="selected-problem"
 		>
 			<span>{problem.source}: {problem.title}</span>
 			{#if !readonly}
@@ -68,8 +68,8 @@
 	{#if !readonly}
 		<input
 			type="text"
-			id="usacoProblem"
-			placeholder="Search by name or contest, or paste a URL"
+			id="problem"
+			placeholder="Search by name, contest or number, or paste a URL"
 			autocomplete="off"
 			class="mt-2 block w-full border-0 border-b-2 border-[var(--color-bg-border-primary)] bg-transparent px-0 pt-0 pb-1 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus:border-[var(--color-primary)] focus:ring-0"
 			bind:value={query}
@@ -94,7 +94,7 @@
 		<div class="text-sm text-[var(--color-text-secondary)]" role="status">
 			{#if loadFailed}
 				<p class="pt-2">
-					Couldn't load the USACO problems.
+					Couldn't load the problems.
 					<button
 						type="button"
 						class="cursor-pointer text-[var(--color-link)] hover:underline"
@@ -110,7 +110,9 @@
 				<p class="pt-2">Loading problems...</p>
 			{:else if query.trim() && results.length === 0}
 				<p class="pt-2">
-					{#if urlProblemId !== null}
+					{#if typeof urlProblemId === 'string'}
+						We don't have tests for this CSES problem.
+					{:else if urlProblemId !== null}
 						Problem {urlProblemId} isn't in our list yet. Recent contests may be missing.
 					{:else}
 						No problems found.
@@ -124,7 +126,7 @@
 			{#key query}
 				<ul
 					class="mt-1 max-h-52 divide-y divide-[var(--color-bg-border-primary)] overflow-y-auto border border-[var(--color-bg-border-primary)]"
-					data-testid="usaco-problem-results"
+					data-testid="problem-results"
 				>
 					{#each results as result (result.id)}
 						<li>
@@ -146,6 +148,6 @@
 	{/if}
 
 	<p class="pt-2 text-sm text-[var(--color-text-secondary)]">
-		This will allow you to submit to the USACO judge directly from the IDE.
+		This will allow you to submit to our judge directly from the IDE.
 	</p>
 </div>

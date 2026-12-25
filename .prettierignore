@@ -11,5 +11,5 @@ yarn.lock
 /browser-lsp/*/.cache
 /browser-lsp/*/.build
 
-# Copied from cpinitiative/usaco-problems, see src/lib/usaco.ts
+# Copied from cpinitiative/usaco-problems, see src/lib/problems.ts
 /src/lib/usaco-problems.json

@@ -146,9 +146,9 @@ export interface JudgeResponse {
 	execute: ExecuteResponse | null;
 }
 
-/* USACO Problem Data */
+/* USACO or CSES Problem Data */
 export type ProblemData = {
-	id: number;
+	id: number | string; // like 84 for USACO and "cses-1068" for CSES
 	submittable: boolean;
 	url: string;
 	source: string;
