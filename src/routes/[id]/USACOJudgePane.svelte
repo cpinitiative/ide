@@ -14,24 +14,28 @@
 
 	let problem = $derived(fileData.settings.problem!);
 	let errorMessage = $state<string | null>(null);
+	// The problem can be changed in the settings. Only show results for the current one.
+	const isSubmitted = $derived(judgeState.problemId === problem.id);
 
 	function onSubmit() {
-		if (!mainEditor) {
-			console.warn('No main editor found');
+		judgeState.compileResult = null;
+		judgeState.executeResult = null;
+		judgeState.problemId = problem.id;
+		const code = mainEditor?.getValue();
+		if (code === undefined) {
+			errorMessage = "The editor hasn't loaded yet. Wait a moment or reload the page.";
 			return;
 		}
 
 		errorMessage = null;
 		judgeState.isRunning = true;
-		judgeState.compileResult = null;
-		judgeState.executeResult = null;
-		let source = new SSE('https://thecodingwizard--usaco-judge-fastapi-app.modal.run/judge', {
+		let source = new SSE('https://cpinitiative-claude--usaco-judge-fastapi-app.modal.run/judge', {
 			headers: {
 				'Content-Type': 'application/json'
 			},
 			payload: JSON.stringify({
 				problem_id: problem.id,
-				source_code: mainEditor.getValue(),
+				source_code: code,
 				compiler_options: fileData.settings.compilerOptions[fileData.settings.language],
 				// TODO: de-duplicate this with `judge.ts`.
 				language: fileData.settings.language === 'java' ? 'java21' : fileData.settings.language === 'py' ? 'py12' : 'cpp'
@@ -45,7 +49,7 @@
 		source.onerror = (e: any) => {
 			console.error(e);
 			if (e.responseCode) {
-				errorMessage = `Status code ${e.responseCode}: ${e.data}`;
+				errorMessage = `Status code ${e.responseCode}: ${getDetail(e.data)}`;
 			} else {
 				errorMessage = `Internal error: ${e.data}`;
 			}
@@ -72,6 +76,15 @@
 		});
 	}
 
+	// The judge says in JSON why it refuses a submission. Errors from Modal itself are plain text.
+	function getDetail(body: string): string {
+		try {
+			return JSON.parse(body).detail;
+		} catch {
+			return body;
+		}
+	}
+
 	function onRunSamples() {
 		console.log('run samples');
 	}
@@ -82,10 +95,12 @@
 
 <USACOJudgeInterface
 	{problem}
-	results={judgeState.executeResult && !isExecuteResponse(judgeState.executeResult) ? judgeState.executeResult.test_cases : undefined}
+	results={isSubmitted && judgeState.executeResult && !isExecuteResponse(judgeState.executeResult)
+		? judgeState.executeResult.test_cases
+		: undefined}
 	isLoading={judgeState.isRunning}
 	isDisabled={false}
 	{onSubmit}
 	{onRunSamples}
-	{errorMessage}
+	errorMessage={isSubmitted ? errorMessage : null}
 />
