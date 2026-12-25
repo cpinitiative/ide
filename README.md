@@ -6,7 +6,7 @@ This IDE is built and maintained by [Nathan Wang](https://github.com/thecodingwi
 
 ## Running Locally
 
-This project uses the [Firebase Realtime Database](https://firebase.google.com/docs/database). [This tutorial](https://firebase.google.com/codelabs/firestore-web) is helpful (even though Cloud Firestore is not what's being used here). You'll need to install the [firebase CLI](https://firebase.google.com/docs/cli#install_the_firebase_cli) and Node.js 18.
+This project uses the [Firebase Realtime Database](https://firebase.google.com/docs/database). [This tutorial](https://firebase.google.com/codelabs/firestore-web) is helpful (even though Cloud Firestore is not what's being used here). You'll need to install the [firebase CLI](https://firebase.google.com/docs/cli#install_the_firebase_cli) and Node.js 20 (20.19 or newer) or 22 (22.12 or newer).
 
 ```
 npm install
@@ -58,44 +58,28 @@ Infrastructure monitoring is generously provided by Datadog's OSS program.
 
 <img src="./src/lib/assets/datadog-logo-rgb.svg" width="200" />
 
-## Updating VSCode
+## Desktop Editor
 
-We use TypeFox's monaco-langaugeclient, which internally uses codingame's monaco-vscode packages. To update monaco-languageclient:
+The desktop editor is VS Code's, from CodinGame's [monaco-vscode-api](https://github.com/CodinGame/monaco-vscode-api) packages. It is in `src/lib/components/editor/monaco/`:
 
-1. Consult the [Changelog](https://github.com/TypeFox/monaco-languageclient/blob/main/packages/wrapper/CHANGELOG.md)
-2. Test that the language client still works, and that the EOL patch still works.
+- `setup.ts` starts VS Code's services: settings, themes, highlighting (TextMate) and keybindings. A feature that needs another service (such as a debugger) needs another `@codingame/monaco-vscode-*-service-override` package here. `monaco-editor` and `vscode` are aliases for CodinGame's packages.
+- `MainMonacoEditor.svelte` is the code editor, `SecondaryMonacoEditor.svelte` the one for input and output. `y-monaco` connects them with Yjs.
+- `StatusBar.svelte` is our own, `statusBarEntries.svelte.ts` lets extensions add to it.
+- `extensions/` has VSCodeVim and a theme, see its [README](src/lib/components/editor/monaco/extensions/README.md).
+- `src/lib/lsp/` connects the language servers, with `vscode-languageclient`.
+
+### Updating
+
+1. In `package.json`, set all `@codingame/monaco-vscode-*` packages, `monaco-editor` and `vscode` to the same exact version. `vscode-languageclient` is separate: its changelog says which version of VS Code it needs. Then run `npm install`.
+2. `npm run check` and `npm run build`. `setup.ts` and `statusBarEntries.svelte.ts` import some internals of VS Code (`@codingame/monaco-vscode-api/vscode/...`), which may have moved.
+3. `npx vite preview`, open a file, and look at the browser's console: a message like "You are using a feature without registering the corresponding service override" names a missing package. `Logger` in `setup.ts` hides one such message of version 41, so check whether it is still needed.
+4. Try typing, completion and errors in C++, Java and Python, the three themes, the settings with the mouse, and two windows with the same file. Switch the language, also while a phone has the file open. In vim mode, press `u` right after that. Switch vim mode on and off.
 
 ## Contact Info
 
 If you have any questions, please open an issue or reach out to us at usacoguide@gmail.com.
 
 ## Misc Notes
-
-### VSCode + YJS EOL Browser Incompatibility
-
-See https://github.com/yjs/y-monaco/issues/6 for steps to reproduce the issue.
-
-To fix, replace something similar to
-
-```javascript
-var n = this.configurationService.getValue('files.eol', {
-  overrideIdentifier: t,
-  resource: e,
-});
-return n && 'auto' !== n ? n : d.isLinux || d.isMacintosh ? '\n' : '\r\n';
-```
-
-with
-
-```javascript
-var n = this.configurationService.getValue('files.eol', {
-  overrideIdentifier: t,
-  resource: e,
-});
-return n && 'auto' !== n ? n : d.isLinux || d.isMacintosh ? '\n' : '\n';
-```
-
-using `package-patch`. You can use `grep -r "this.configurationService.getValue('files.eol'" node_modules/ -l` to find relevant files to patch.
 
 ### Troubleshooting `firebase emulators:exec`
 

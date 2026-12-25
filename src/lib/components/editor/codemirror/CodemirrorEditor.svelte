@@ -87,11 +87,12 @@
 			extensions.push(EditorState.readOnly.of(true));
 		}
 
-		editorView = new EditorView({
+		const view = new EditorView({
 			doc: yjsInfo?.text.toString() ?? value ?? '',
 			extensions,
 			parent: editorElement
 		});
+		editorView = view;
 
 		return () => {
 			// some of the codemirror yjs plugins need to be destroyed
@@ -101,7 +102,8 @@
 			yCollabPlugins.forEach((plugin) => {
 				if ((plugin as any).destroy) (plugin as any).destroy();
 			});
-			editorView?.destroy();
+			// Not editorView, which has an older value here if it changed together with the props.
+			view.destroy();
 		};
 	});
 
